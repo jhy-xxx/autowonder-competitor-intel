@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../backend"
 if [ -d .venv ]; then . .venv/bin/activate; fi
-python collector.py --online || python collector.py
+python collector.py --online
 python - <<'PY'
 from fastapi.testclient import TestClient
 from app import app

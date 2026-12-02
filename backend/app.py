@@ -1,4 +1,4 @@
-"""汽车竞品情报系统 · FastAPI 应用（v1.1：详情/趋势多指标/预警中心/车型管理）。"""
+"""汽车竞品情报系统 · FastAPI 应用（v1.2）。"""
 from __future__ import annotations
 
 import csv
@@ -6,12 +6,13 @@ import io
 import json
 import os
 import sqlite3
-from contextlib import closing
-from datetime import datetime, timedelta
+from contextlib import asynccontextmanager, closing
+from datetime import date, datetime, timedelta
+from html import escape
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 MIGRATIONS = {
     "vehicles": {"energy_type": "TEXT DEFAULT 'BEV'", "status": "TEXT DEFAULT 'active'"},
+    "spec_snapshots": {"origin": "TEXT"},
     "alerts": {"status": "TEXT DEFAULT 'new'"},
 }
 
@@ -90,7 +92,13 @@ SEED = [
 
 DEFAULT_RULES = {"price_threshold_pct": 1.0, "high_severity_pct": 5.0, "range_change_alert": True}
 
-app = FastAPI(title="汽车竞品情报系统", version="1.1.0")
+@asynccontextmanager
+async def lifespan(application):
+    init_db()
+    yield
+
+
+app = FastAPI(title="汽车竞品情报系统", version="1.2.0", lifespan=lifespan)
 
 
 def db() -> sqlite3.Connection:
@@ -109,6 +117,14 @@ def ensure_columns(conn: sqlite3.Connection) -> None:
 
 def init_db() -> None:
     with closing(db()) as conn:
+        existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if existing and any(
+            table not in existing or not set(columns) <= {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for table, columns in MIGRATIONS.items()
+        ):
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            with closing(sqlite3.connect(f"{DB_PATH}.{stamp}.bak")) as backup:
+                conn.backup(backup)
         conn.executescript(SCHEMA)
         ensure_columns(conn)
         if conn.execute("SELECT COUNT(*) AS n FROM settings WHERE key='alert_rules'").fetchone()["n"] == 0:
@@ -157,6 +173,8 @@ def analyze(slug: str, rules: dict | None = None) -> list[dict]:
     if len(rows) < 2:
         return []
     latest, prev = rows[0], rows[1]
+    if latest["fixture"]:
+        return []
     out = []
     if prev["price_cny"]:
         delta = (latest["price_cny"] - prev["price_cny"]) / prev["price_cny"] * 100
@@ -169,12 +187,9 @@ def analyze(slug: str, rules: dict | None = None) -> list[dict]:
         out.append(dict(type="range", severity="medium",
                         message=f"{slug} CLTC 续航 {prev['range_km']} → {latest['range_km']} km",
                         old=str(prev["range_km"]), new=str(latest["range_km"])))
+    for item in out:
+        item["captured_at"] = latest["captured_at"]
     return out
-
-
-@app.on_event("startup")
-def _startup() -> None:
-    init_db()
 
 
 @app.get("/healthz")
@@ -189,6 +204,8 @@ def list_vehicles(energy: str | None = None, price_min: int | None = None, price
     args: list = []
     if not include_archived:
         sql += " AND (status IS NULL OR status='active')"
+    if price_min is not None and price_max is not None and price_min > price_max:
+        raise HTTPException(422, "最低价不能高于最高价")
     if energy:
         sql += " AND energy_type=?"
         args.append(energy)
@@ -199,8 +216,8 @@ def list_vehicles(energy: str | None = None, price_min: int | None = None, price
         sql += " AND price_cny<=?"
         args.append(price_max)
     if q:
-        sql += " AND (name LIKE ? OR brand LIKE ?)"
-        args.extend([f"%{q}%", f"%{q}%"])
+        sql += " AND (name LIKE ? OR brand LIKE ? OR highlights LIKE ? OR source_url LIKE ?)"
+        args.extend([f"%{q}%"] * 4)
     order = {
         "price_asc": "price_cny ASC", "price_desc": "price_cny DESC",
         "range_desc": "range_km DESC", "name": "brand, name",
@@ -232,6 +249,7 @@ def create_vehicle(payload: VehicleIn):
     slug = payload.name.lower().replace(" ", "-")
     now = datetime.now().isoformat(timespec="seconds")
     with closing(db()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
         exists = conn.execute("SELECT 1 FROM vehicles WHERE slug=?", (slug,)).fetchone()
         if exists:
             raise HTTPException(400, "同名车型已存在")
@@ -244,8 +262,8 @@ def create_vehicle(payload: VehicleIn):
              payload.highlights, payload.source_url, now, payload.energy_type, "active"),
         )
         conn.execute(
-            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture)"
-            " VALUES(?,?,?,?,?,?,0)",
+            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin)"
+            " VALUES(?,?,?,?,?,?,0,'manual')",
             (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(), ensure_ascii=False), now, payload.source_url),
         )
         conn.commit()
@@ -266,8 +284,8 @@ def update_vehicle(slug: str, payload: VehicleIn):
              payload.energy_type, payload.highlights, payload.source_url, now, slug),
         )
         conn.execute(
-            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture)"
-            " VALUES(?,?,?,?,?,?,0)",
+            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin)"
+            " VALUES(?,?,?,?,?,?,0,'manual')",
             (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(), ensure_ascii=False), now, payload.source_url),
         )
         conn.commit()
@@ -297,7 +315,7 @@ def get_vehicle(slug: str):
 def vehicle_history(slug: str, limit: int = 30):
     with closing(db()) as conn:
         rows = conn.execute(
-            "SELECT id,captured_at,price_cny,range_km,source_url,fixture FROM spec_snapshots"
+            "SELECT id,captured_at,price_cny,range_km,source_url,fixture,origin FROM spec_snapshots"
             " WHERE vehicle_slug=? ORDER BY captured_at DESC, id DESC LIMIT ?",
             (slug, limit),
         ).fetchall()
@@ -331,8 +349,8 @@ def trends(slug: str, days: int = 30, metric: str = "price"):
 
 class SnapshotIn(BaseModel):
     slug: str
-    price_cny: int
-    range_km: int
+    price_cny: int = Field(gt=0)
+    range_km: int = Field(gt=0)
     source_url: str | None = None
     fixture: bool = False
     config: dict | None = None
@@ -400,13 +418,14 @@ def scan_alerts():
     created = []
     rules = alert_rules()
     with closing(db()) as conn:
-        slugs = [r["slug"] for r in conn.execute("SELECT slug FROM vehicles").fetchall()]
+        conn.execute("BEGIN IMMEDIATE")
+        slugs = [r["slug"] for r in conn.execute("SELECT slug FROM vehicles WHERE status='active'").fetchall()]
         now = datetime.now().isoformat(timespec="seconds")
         for slug in slugs:
             for a in analyze(slug, rules):
                 exists = conn.execute(
                     "SELECT 1 FROM alerts WHERE vehicle_slug=? AND type=? AND new_value=? AND created_at>=?",
-                    (slug, a["type"], a["new"], now[:10]),
+                    (slug, a["type"], a["new"], min(now[:10], a["captured_at"])),
                 ).fetchone()
                 if exists:
                     continue
@@ -447,6 +466,11 @@ def daily_report():
         row = conn.execute("SELECT * FROM daily_reports ORDER BY report_date DESC, id DESC LIMIT 1").fetchone()
         if row:
             return dict(row)
+    return current_report()
+
+
+def current_report():
+    with closing(db()) as conn:
         rows = conn.execute("SELECT * FROM vehicles WHERE status='active'").fetchall()
         alerts = conn.execute("SELECT COUNT(*) AS n FROM alerts").fetchone()["n"]
     prices = [r["price_cny"] for r in rows]
@@ -454,13 +478,13 @@ def daily_report():
     summary = (
         f"车型 {len(rows)} 款；价格区间 {min(prices)/10000:.2f}–{max(prices)/10000:.2f} 万元；"
         f"纯电续航 {min(ranges)}–{max(ranges)} km；累计预警 {alerts} 条。"
-    )
+    ) if rows else f"在跟车型 0 款；累计预警 {alerts} 条。"
     return {"report_date": datetime.now().date().isoformat(), "summary": summary, "created_at": None}
 
 
 @app.post("/api/reports/scan")
 def build_daily_report():
-    data = daily_report()
+    data = current_report()
     now = datetime.now().isoformat(timespec="seconds")
     with closing(db()) as conn:
         conn.execute(
@@ -490,6 +514,68 @@ def export_reports():
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=daily_reports.csv"})
+
+
+def period_alerts(conn, start: date, end: date):
+    return conn.execute(
+        "SELECT a.*, COALESCE(v.name,a.vehicle_slug) AS vehicle_name FROM alerts a "
+        "LEFT JOIN vehicles v ON v.slug=a.vehicle_slug WHERE created_at>=? AND created_at<? "
+        "ORDER BY created_at DESC,a.id DESC", (start.isoformat(), (end + timedelta(days=1)).isoformat())
+    ).fetchall()
+
+
+@app.get("/api/briefing")
+def briefing(day: date | None = None):
+    day = day or date.today()
+    if day > date.today():
+        raise HTTPException(422, "日期不能晚于今天")
+    with closing(db()) as conn:
+        changes = []
+        for row in period_alerts(conn, day, day):
+            if row["type"] == "price" and float(row["old_value"] or 0) > 0:
+                delta = (float(row["new_value"]) / float(row["old_value"]) - 1) * 100
+                changes.append({**dict(row), "delta_pct": round(delta, 2)})
+        unread, last_id = conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(id),0) FROM alerts WHERE status='new'"
+        ).fetchone()
+    changes.sort(key=lambda item: -abs(item["delta_pct"]))
+    return {"day": day, "changes": changes[:5], "unread": unread, "through_id": last_id}
+
+
+class ReadBatch(BaseModel):
+    through_id: int = Field(ge=0)
+
+
+@app.post("/api/alerts/read-all")
+def read_all(payload: ReadBatch):
+    with closing(db()) as conn:
+        changed = conn.execute("UPDATE alerts SET status='read' WHERE status='new' AND id<=?",
+                               (payload.through_id,)).rowcount
+        conn.commit()
+    return {"updated": changed}
+
+
+@app.get("/api/reports/weekly", response_class=HTMLResponse)
+def weekly_report(end: date | None = None):
+    end = end or date.today()
+    if end > date.today() or end < date(1, 1, 7):
+        raise HTTPException(422, "请选择有效的历史截止日期")
+    start = end - timedelta(days=6)
+    with closing(db()) as conn:
+        events = period_alerts(conn, start, end)
+        count, samples = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(fixture),0) FROM spec_snapshots WHERE captured_at>=? AND captured_at<?",
+            (start.isoformat(), (end + timedelta(days=1)).isoformat())
+        ).fetchone()
+    rows = "".join(f"<li><time>{escape(r['created_at'])}</time> · {escape(r['vehicle_name'])}"
+                   f"<p>{escape(r['message'])}</p></li>" for r in events)
+    return (f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" '
+            f'content="width=device-width,initial-scale=1"><title>竞品周报 · {end}</title>'
+            '<style>body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.7 system-ui;'
+            'color:#182739}li{margin:1rem 0}p{margin:.25rem 0}</style><main><h1>竞品周报</h1>'
+            f'<p>{start} 至 {end}（含首尾）</p><p>采集及录入快照 {count} 条，其中样例 {samples} 条。'
+            f'扫描产生预警 {len(events)} 条。</p><h2>价格与续航动态</h2>'
+            + (f'<ul>{rows}</ul>' if rows else '<p>本期没有扫描产生的预警。</p>') + '</main></html>')
 
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
