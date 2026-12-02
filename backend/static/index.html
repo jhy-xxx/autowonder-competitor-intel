@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>汽车竞品情报 · 对比看板</title>
+<title>汽车竞品情报 · 对比看板 v1.1</title>
 <style>
   :root{--bg:#0b1220;--panel:#121b2e;--line:#22314d;--text:#e6edf7;--muted:#8ea3c4;--acc:#3da9fc;--good:#2ecc71;--warn:#f5a623;--bad:#ff5c5c}
   *{box-sizing:border-box}
@@ -12,17 +12,21 @@
   h1{font-size:20px;margin:0;letter-spacing:.5px}
   h1 span{color:var(--acc)}
   .sub{color:var(--muted);font-size:12px;margin-top:4px}
-  .actions{display:flex;gap:10px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap}
   button{background:#173052;color:#cfe6ff;border:1px solid #2c4a74;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px}
   button:hover{background:#1d3b63}
   button.primary{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+  button.ghost{background:transparent;border-color:var(--line);color:var(--muted)}
+  button.small{padding:4px 10px;font-size:12px}
   main{padding:8px 28px 40px;display:grid;gap:18px}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
   .kpi .label{color:var(--muted);font-size:12px}
   .kpi .value{font-size:26px;font-weight:700;margin-top:6px}
   .kpi .value small{font-size:12px;color:var(--muted);font-weight:400}
-  section h2{font-size:15px;margin:0 0 12px;color:#cfe0f7}
+  section h2{font-size:15px;margin:0 0 12px;color:#cfe0f7;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .filters input,.filters select{background:#0f1a2e;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font-size:13px}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .chip{border:1px solid var(--line);background:#0f1a2e;border-radius:999px;padding:6px 12px;cursor:pointer;color:var(--muted);user-select:none}
   .chip.on{border-color:var(--acc);color:var(--acc);background:#0e2238}
@@ -30,28 +34,50 @@
   th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;font-size:13px;vertical-align:top}
   th{color:var(--muted);font-weight:500;background:#101a2c}
   td.best{color:var(--good);font-weight:600}
-  .diff{color:var(--warn)}
-  .grid2{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+  .grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}
   @media(max-width:960px){.grid2{grid-template-columns:1fr}}
   .alert{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .alert .body{flex:1}
   .tag{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid}
   .tag.high{color:var(--bad);border-color:#6b2b2b;background:#2a1111}
   .tag.medium{color:var(--warn);border-color:#5c4416;background:#2a2010}
+  .tag.new{color:var(--acc);border-color:#1c4a70;background:#0d2236}
+  .tag.read{color:var(--muted);border-color:var(--line);background:#101a2c}
+  .tag.ignored{color:#6b7a93;border-color:#2a3648;background:#0d1420}
   .empty{color:var(--muted);padding:16px 0}
   .muted{color:var(--muted);font-size:12px}
-  svg{width:100%;height:220px}
-  code{background:#0f1a2e;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:12px}
+  svg.trend{width:100%;height:250px}
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
   .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px}
+  .tabs{display:flex;gap:6px}
+  .tabs .tab{border:1px solid var(--line);background:#0f1a2e;border-radius:8px;padding:4px 10px;font-size:12px;color:var(--muted);cursor:pointer}
+  .tabs .tab.on{border-color:var(--acc);color:var(--acc)}
+  a{color:var(--acc);text-decoration:none}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(520px,92vw);background:#0f1728;border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .25s;padding:22px;overflow:auto;z-index:40}
+  .drawer.open{transform:translateX(0)}
+  .drawer h3{margin:0 0 4px;font-size:18px}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;margin:12px 0}
+  .kv .k{color:var(--muted)}
+  .hist{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:12px}
+  .modal{position:fixed;inset:0;background:rgba(3,8,18,.72);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .modal.open{display:flex}
+  .modal .box{background:#101a2c;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,94vw);max-height:90vh;overflow:auto}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+  .form input,.form select,.form textarea{background:#0d1526;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;width:100%}
+  .form .full{grid-column:1/-1}
+  .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
 </style>
 </head>
 <body>
 <header>
   <div>
     <h1>汽车竞品情报 <span>· 对比看板</span></h1>
-    <div class="sub">数据来源：厂商官网与公开媒体 · 采集限频合规 · 首日仅建基线不告警</div>
+    <div class="sub">公开数据采集 · 限频合规 · 每条数据可追溯来源与采集时间</div>
   </div>
   <div class="actions">
+    <button id="btn-add" class="ghost">+ 新增车型</button>
+    <button id="btn-rules" class="ghost">预警规则</button>
     <button id="btn-refresh">刷新数据</button>
     <button id="btn-scan" class="primary">扫描预警</button>
   </div>
@@ -60,87 +86,137 @@
   <div class="kpis" id="kpis"></div>
 
   <section class="card">
-    <h2>车型对比（选 2–5 款）</h2>
+    <h2>车型对比 <span class="muted" id="selHint">选 2–5 款</span></h2>
+    <div class="filters">
+      <input id="f-q" placeholder="搜索车型/品牌" style="width:180px"/>
+      <select id="f-energy"><option value="">全部能源</option><option value="BEV">纯电</option><option value="EREV">增程</option></select>
+      <input id="f-min" type="number" placeholder="最低价(万)" style="width:110px"/>
+      <input id="f-max" type="number" placeholder="最高价(万)" style="width:110px"/>
+      <select id="f-sort"><option value="price_asc">价格升序</option><option value="price_desc">价格降序</option><option value="range_desc">续航降序</option><option value="name">品牌/名称</option></select>
+      <button class="small" id="btn-filter">应用</button>
+    </div>
     <div class="chips" id="chips"></div>
     <div style="overflow:auto"><table id="compare"></table></div>
   </section>
 
   <div class="grid2">
     <section class="card">
-      <h2>价格趋势（近 30 天）</h2>
-      <svg id="trend" viewBox="0 0 820 220" preserveAspectRatio="none"></svg>
+      <h2>趋势
+        <span class="tabs" id="trend-days"><span class="tab on" data-v="7">7 天</span><span class="tab" data-v="30">30 天</span><span class="tab" data-v="90">90 天</span></span>
+        <span class="tabs" id="trend-metric"><span class="tab on" data-v="price">价格</span><span class="tab" data-v="range">续航</span></span>
+      </h2>
+      <svg id="trend" class="trend" viewBox="0 0 820 250" preserveAspectRatio="none"></svg>
       <div class="legend" id="legend"></div>
     </section>
     <section class="card">
-      <h2>价格与配置预警</h2>
+      <h2>预警中心 <span class="muted" id="alertCount"></span></h2>
+      <div class="filters">
+        <select id="a-status"><option value="">全部状态</option><option value="new">未读</option><option value="read">已读</option><option value="ignored">已忽略</option></select>
+        <select id="a-type"><option value="">全部类型</option><option value="price">价格</option><option value="range">续航</option></select>
+        <select id="a-level"><option value="">全部级别</option><option value="high">高</option><option value="medium">中</option></select>
+      </div>
       <div id="alerts"></div>
     </section>
   </div>
 
   <section class="card">
-    <h2>今日竞品简报</h2>
+    <h2>竞品简报 <a class="small muted" id="export" href="/api/reports/export.csv" style="margin-left:auto">导出 CSV</a></h2>
     <div id="report" class="empty">加载中…</div>
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">历史简报</summary><div id="reportHistory" style="margin-top:8px"></div></details>
   </section>
 </main>
-<script>
-const state = { vehicles: [], selected: new Set(), trends: {}, colors: {} };
-const PALETTE = ["#3da9fc","#2ecc71","#f5a623","#b57bff","#ff5c5c"];
 
+<div class="drawer" id="drawer"></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>
+const state = { all: [], vehicles: [], selected: new Set(), colors: {}, trendDays: 7, trendMetric: 'price', editing: null };
+const PALETTE = ["#3da9fc","#2ecc71","#f5a623","#b57bff","#ff5c5c"];
 async function j(url, opt){ const r = await fetch(url, opt); if(!r.ok) throw new Error(url+" "+r.status); return r.json(); }
+const wan = v => (v/10000).toFixed(2);
+
+async function loadVehicles(){
+  const params = new URLSearchParams();
+  const q = document.getElementById('f-q').value.trim();
+  if(q) params.set('q', q);
+  const e = document.getElementById('f-energy').value; if(e) params.set('energy', e);
+  const mn = document.getElementById('f-min').value; if(mn) params.set('price_min', Number(mn)*10000);
+  const mx = document.getElementById('f-max').value; if(mx) params.set('price_max', Number(mx)*10000);
+  params.set('sort', document.getElementById('f-sort').value);
+  const data = await j('/api/vehicles?' + params);
+  state.vehicles = data.list;
+  state.vehicles.forEach((x,i)=> state.colors[x.slug] = PALETTE[i%PALETTE.length]);
+  const ids = new Set(state.vehicles.map(v=>v.slug));
+  for(const s of [...state.selected]) if(!ids.has(s)) state.selected.delete(s);
+  if(state.selected.size === 0) state.vehicles.slice(0,3).forEach(x=>state.selected.add(x.slug));
+}
 
 async function load(){
-  const v = await j('/api/vehicles');
-  state.vehicles = v.list;
-  state.vehicles.forEach((x,i)=> state.colors[x.slug] = PALETTE[i%PALETTE.length]);
-  if(state.selected.size === 0) state.vehicles.slice(0,3).forEach(x=>state.selected.add(x.slug));
-  renderKpis(); renderChips(); await renderCompare(); await renderAlerts(); await renderReport(); await renderTrends();
+  const all = await j('/api/vehicles');
+  state.all = all.list;
+  await loadVehicles();
+  renderKpis(); renderChips();
+  await Promise.all([renderCompare(), renderAlerts(), renderReport(), renderTrends()]);
 }
 
 function renderKpis(){
-  const vs = state.vehicles;
+  const vs = state.all.length ? state.all : state.vehicles;
   if(!vs.length) return;
   const prices = vs.map(v=>v.price_cny), ranges = vs.map(v=>v.range_km);
   const avg = Math.round(prices.reduce((a,b)=>a+b,0)/prices.length);
   const el = document.getElementById('kpis');
   el.innerHTML = [
-    ['在跟车型', `${vs.length} <small>款</small>`, '覆盖纯电与增程'],
-    ['价格区间', `${(Math.min(...prices)/10000).toFixed(2)}–${(Math.max(...prices)/10000).toFixed(2)} <small>万元</small>`, `均价 ${(avg/10000).toFixed(2)} 万`],
+    ['在跟车型', `${vs.length} <small>款</small>`, '纯电与增程'],
+    ['价格区间', `${wan(Math.min(...prices))}–${wan(Math.max(...prices))} <small>万元</small>`, `均价 ${wan(avg)} 万`],
     ['纯电续航', `${Math.min(...ranges)}–${Math.max(...ranges)} <small>km</small>`, 'CLTC 口径'],
-    ['今日预警', document.getElementById('alerts')?.dataset.count || '—', '价格/配置变动']
+    ['未读预警', `${state.alertNew ?? '—'}`, '可标记已读/忽略']
   ].map(([l,v,s])=>`<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="muted">${s}</div></div>`).join('');
 }
 
 function renderChips(){
   const el = document.getElementById('chips');
-  el.innerHTML = state.vehicles.map(v=>`<div class="chip ${state.selected.has(v.slug)?'on':''}" data-slug="${v.slug}">${v.brand} ${v.name}</div>`).join('');
-  el.querySelectorAll('.chip').forEach(c=>c.onclick=async()=>{
-    const s = c.dataset.slug;
-    if(state.selected.has(s)) state.selected.delete(s);
-    else { if(state.selected.size>=5) return; state.selected.add(s); }
-    renderChips(); await renderCompare(); await renderTrends();
+  document.getElementById('selHint').textContent = `已选 ${state.selected.size} / 5`;
+  el.innerHTML = state.vehicles.map(v=>`<div class="chip ${state.selected.has(v.slug)?'on':''}" data-slug="${v.slug}">
+    ${v.brand} ${v.name} <span class="muted">·${v.energy_type==='EREV'?'增程':'纯电'}</span>
+    <span class="detail-btn" data-detail="${v.slug}" title="查看详情" style="margin-left:6px;color:#3da9fc">详情</span></div>`).join('');
+  el.querySelectorAll('.chip').forEach(c=>{
+    c.onclick = async ()=>{
+      const s = c.dataset.slug;
+      if(state.selected.has(s)) state.selected.delete(s);
+      else { if(state.selected.size>=5) return; state.selected.add(s); }
+      renderChips(); await Promise.all([renderCompare(), renderTrends()]);
+    };
+    c.ondblclick = ()=> openDrawer(c.dataset.slug);
+  });
+  el.querySelectorAll('.detail-btn').forEach(b=>b.onclick=(e)=>{
+    e.stopPropagation(); openDrawer(b.dataset.detail);
   });
 }
 
 async function renderCompare(){
   const slugs = [...state.selected];
   const table = document.getElementById('compare');
-  if(slugs.length < 2){ table.innerHTML = '<tr><td class="empty">至少选择 2 款车型</td></tr>'; return; }
+  if(slugs.length < 2){ table.innerHTML = '<tr><td class="empty">至少选择 2 款车型（双击车型标签可打开详情）</td></tr>'; return; }
   const data = await j('/api/compare?slugs=' + encodeURIComponent(slugs.join(',')));
   const list = data.list;
   const minPrice = Math.min(...list.map(v=>v.price_cny));
   const maxRange = Math.max(...list.map(v=>v.range_km));
+  const maxExt = Math.max(...list.map(v=>v.range_ext_km || 0));
   const rows = [
-    ['指导价', v=>`${(v.price_cny/10000).toFixed(2)} 万`, v=>v.price_cny===minPrice],
+    ['指导价', v=>`${wan(v.price_cny)} 万`, v=>v.price_cny===minPrice],
     ['CLTC 纯电续航', v=>`${v.range_km} km`, v=>v.range_km===maxRange],
-    ['综合续航', v=> v.range_ext_km ? `${v.range_ext_km} km` : '—', ()=>false],
+    ['综合续航', v=> v.range_ext_km ? `${v.range_ext_km} km` : '—', v=>v.range_ext_km && v.range_ext_km===maxExt],
+    ['能源类型', v=> v.energy_type==='EREV'?'增程':'纯电', ()=>false],
     ['尺寸(长×宽×高)', v=>`${v.length_mm}×${v.width_mm}×${v.height_mm}`, ()=>false],
     ['电池容量', v=> v.battery_kwh ? `${v.battery_kwh} kWh` : '—', ()=>false],
     ['座位', v=>`${v.seats} 座`, ()=>false],
     ['亮点配置', v=>v.highlights || '—', ()=>false],
-    ['数据来源', v=>`<a href="${v.source_url}" target="_blank" style="color:#3da9fc">官方/公开页</a>`, ()=>false],
+    ['数据更新', v=>`<span class="muted">${(v.updated_at||'').replace('T',' ')}</span>`, ()=>false],
+    ['来源', v=>`<a href="${v.source_url}" target="_blank">官方/公开页</a> <a href="#" data-detail="${v.slug}">详情</a>`, ()=>false],
   ];
   table.innerHTML = `<thead><tr><th>指标</th>${list.map(v=>`<th>${v.brand}<br/><b>${v.name}</b></th>`).join('')}</tr></thead>`
     + `<tbody>${rows.map(([label,fn,best])=>`<tr><td class="muted">${label}</td>${list.map(v=>`<td class="${best(v)?'best':''}">${fn(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  table.querySelectorAll('[data-detail]').forEach(a=>a.onclick=(e)=>{e.preventDefault(); openDrawer(a.dataset.detail);});
 }
 
 async function renderTrends(){
@@ -149,48 +225,195 @@ async function renderTrends(){
   const slugs = [...state.selected];
   const series = [];
   for(const s of slugs){
-    const t = await j(`/api/trends?slug=${encodeURIComponent(s)}&days=30`);
+    const t = await j(`/api/trends?slug=${encodeURIComponent(s)}&days=${state.trendDays}&metric=${state.trendMetric}`);
     series.push({slug:s, points:t.points});
   }
-  const all = series.flatMap(x=>x.points.map(p=>p.price_cny));
-  if(all.length < 2){ svg.innerHTML = '<text x="20" y="110" fill="#8ea3c4" font-size="13">暂无足够的历史快照，录入第二期采集后显示趋势</text>'; legend.innerHTML=''; return; }
-  const minP = Math.min(...all), maxP = Math.max(...all), span = Math.max(1, maxP-minP);
-  const W=820,H=220,pad=24;
-  const xs = p=> pad + (Date.parse(p.captured_at) - Math.min(...series.flatMap(s=>s.points.map(q=>Date.parse(q.captured_at))))) /
-    Math.max(1,(Math.max(...series.flatMap(s=>s.points.map(q=>Date.parse(q.captured_at)))) - Math.min(...series.flatMap(s=>s.points.map(q=>Date.parse(q.captured_at)))))) * (W-pad*2);
-  const ys = p=> H-pad - ((p.price_cny-minP)/span)*(H-pad*2);
-  let out = `<line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#22314d"/>`;
+  const allVals = series.flatMap(x=>x.points.map(p=>p.value));
+  if(allVals.length < 2){
+    svg.innerHTML = '<text x="20" y="120" fill="#8ea3c4" font-size="13">当前范围内快照不足，录入第二期采集后显示趋势</text>';
+    legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${s.slug} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
+    return;
+  }
+  const W=820,H=250,padL=64,padR=20,padT=20,padB=36;
+  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+  const span = Math.max(1, maxV-minV);
+  const times = series.flatMap(s=>s.points.map(p=>Date.parse(p.captured_at)));
+  const tMin = Math.min(...times), tMax = Math.max(...times);
+  const xs = p => padL + (tMax===tMin ? (W-padL-padR)/2 : (Date.parse(p.captured_at)-tMin)/(tMax-tMin)*(W-padL-padR));
+  const ys = v => H-padB - (v-minV)/span*(H-padT-padB);
+  let out = '';
+  for(let i=0;i<=4;i++){
+    const v = minV + span*i/4, y = ys(v);
+    out += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#1b2740"/>`;
+    out += `<text x="6" y="${y+4}" fill="#8ea3c4" font-size="11">${state.trendMetric==='price'?wan(v):Math.round(v)}</text>`;
+  }
+  out += `<line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22314d"/>`;
   for(const s of series){
-    const pts = s.points.map(p=>`${xs(p)},${ys(p)}`).join(' ');
+    if(!s.points.length) continue;
+    const pts = s.points.map(p=>`${xs(p)},${ys(p.value)}`).join(' ');
     out += `<polyline fill="none" stroke="${state.colors[s.slug]}" stroke-width="2" points="${pts}"/>`;
-    for(const p of s.points) out += `<circle cx="${xs(p)}" cy="${ys(p)}" r="3" fill="${state.colors[s.slug]}"/>`;
+    for(const p of s.points){
+      out += `<circle cx="${xs(p)}" cy="${ys(p.value)}" r="3" fill="${state.colors[s.slug]}"/>`;
+    }
   }
   svg.innerHTML = out;
-  legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${s.slug}</span>`).join('');
+  legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${s.slug} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
 }
 
 async function renderAlerts(){
-  const a = await j('/api/alerts?limit=20');
+  const params = new URLSearchParams();
+  const st = document.getElementById('a-status').value; if(st) params.set('status', st);
+  const ty = document.getElementById('a-type').value; if(ty) params.set('type', ty);
+  const lv = document.getElementById('a-level').value; if(lv) params.set('severity', lv);
+  const a = await j('/api/alerts?limit=50&' + params);
+  const allNew = await j('/api/alerts?limit=200&status=new');
+  state.alertNew = allNew.list.length;
+  document.getElementById('alertCount').textContent = `未读 ${state.alertNew} · 当前 ${a.list.length}`;
   const el = document.getElementById('alerts');
-  el.dataset.count = a.list.length;
   el.innerHTML = a.list.length ? a.list.map(x=>`
-    <div class="alert"><span class="tag ${x.severity}">${x.severity==='high'?'高':'中'}</span>
-    <div><div>${x.message}</div><div class="muted">${x.created_at} · ${x.type}</div></div></div>`).join('') : '<div class="empty">暂无预警 · 点击右上角「扫描预警」</div>';
+    <div class="alert"><span class="tag ${x.severity==='high'?'high':'medium'}">${x.severity==='high'?'高':'中'}</span>
+    <div class="body"><div>${x.message}</div>
+      <div class="muted">${x.created_at?.replace('T',' ')} · ${x.type} · <span class="tag ${x.status}">${x.status==='new'?'未读':x.status==='read'?'已读':'已忽略'}</span></div>
+      <div style="margin-top:6px">
+        ${x.status!=='read'?`<button class="small" data-ack="${x.id}">标记已读</button>`:''}
+        ${x.status!=='ignored'?`<button class="small ghost" data-ignore="${x.id}">忽略</button>`:''}
+      </div>
+    </div></div>`).join('') : '<div class="empty">暂无预警 · 调整筛选或点击「扫描预警」</div>';
+  el.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ack,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); await renderAlerts();});
+  el.querySelectorAll('[data-ignore]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ignore,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'ignored'})}); await renderAlerts();});
   renderKpis();
 }
 
 async function renderReport(){
   const r = await j('/api/reports/daily');
   document.getElementById('report').textContent = r.summary;
+  const h = await j('/api/reports/history');
+  document.getElementById('reportHistory').innerHTML = h.list.length
+    ? h.list.map(x=>`<div class="hist"><b>${x.report_date}</b> · <span class="muted">${x.created_at||''}</span><br/>${x.summary}</div>`).join('')
+    : '<div class="empty">暂无历史简报</div>';
+}
+
+async function openDrawer(slug){
+  const v = await j('/api/vehicles/'+encodeURIComponent(slug));
+  const h = await j('/api/vehicles/'+encodeURIComponent(slug)+'/history');
+  const d = document.getElementById('drawer');
+  d.innerHTML = `
+    <button class="small ghost" onclick="document.getElementById('drawer').classList.remove('open')">关闭</button>
+    <h3 style="margin-top:12px">${v.brand} ${v.name}</h3>
+    <div class="muted">${v.energy_type==='EREV'?'增程':'纯电'} · 更新于 ${(v.updated_at||'').replace('T',' ')}</div>
+    <div class="kv">
+      <span class="k">指导价</span><span>${wan(v.price_cny)} 万元</span>
+      <span class="k">CLTC 续航</span><span>${v.range_km} km${v.range_ext_km?' / 综合 '+v.range_ext_km+' km':''}</span>
+      <span class="k">尺寸</span><span>${v.length_mm}×${v.width_mm}×${v.height_mm} mm</span>
+      <span class="k">电池</span><span>${v.battery_kwh||'—'} kWh</span>
+      <span class="k">座位</span><span>${v.seats||'—'} 座</span>
+      <span class="k">亮点</span><span>${v.highlights||'—'}</span>
+      <span class="k">来源</span><span><a href="${v.source_url}" target="_blank">${v.source_url}</a></span>
+    </div>
+    <h4 style="margin:18px 0 8px">采集历史（可追溯）</h4>
+    ${h.list.map(x=>`<div class="hist">${x.captured_at.replace('T',' ')} · ${wan(x.price_cny)} 万 · ${x.range_km} km ${x.fixture?'<span class="tag read">fixture</span>':''}<br/><span class="muted">${x.source_url||''}</span></div>`).join('') || '<div class="empty">暂无历史</div>'}
+    <div style="display:flex;gap:10px;margin-top:16px"><button id="drawer-edit">编辑车型</button><button class="ghost" id="drawer-archive">下架</button></div>`;
+  d.querySelector('#drawer-edit').onclick = ()=> openForm(v);
+  d.querySelector('#drawer-archive').onclick = async ()=>{
+    if(!confirm('确认下架该车型？')) return;
+    await j('/api/vehicles/'+encodeURIComponent(slug), {method:'DELETE'});
+    d.classList.remove('open'); await load();
+  };
+  d.classList.add('open');
+}
+
+function openForm(v){
+  state.editing = v || null;
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <h3 style="margin:0 0 12px">${v?'编辑车型':'新增车型'}</h3>
+    <div class="form">
+      <label>品牌<input id="m-brand" value="${v?.brand||''}"/></label>
+      <label>名称<input id="m-name" value="${v?.name||''}"/></label>
+      <label>指导价(元)<input id="m-price" type="number" value="${v?.price_cny||''}"/></label>
+      <label>CLTC续航(km)<input id="m-range" type="number" value="${v?.range_km||''}"/></label>
+      <label>综合续航(km)<input id="m-ext" type="number" value="${v?.range_ext_km||''}"/></label>
+      <label>能源<select id="m-energy"><option value="BEV" ${v?.energy_type==='EREV'?'':'selected'}>纯电</option><option value="EREV" ${v?.energy_type==='EREV'?'selected':''}>增程</option></select></label>
+      <label>车长(mm)<input id="m-len" type="number" value="${v?.length_mm||''}"/></label>
+      <label>车宽(mm)<input id="m-wid" type="number" value="${v?.width_mm||''}"/></label>
+      <label>车高(mm)<input id="m-hei" type="number" value="${v?.height_mm||''}"/></label>
+      <label>电池(kWh)<input id="m-bat" type="number" step="0.1" value="${v?.battery_kwh||''}"/></label>
+      <label>座位<input id="m-seat" type="number" value="${v?.seats||5}"/></label>
+      <label>来源URL<input id="m-src" value="${v?.source_url||''}"/></label>
+      <label class="full">亮点配置<textarea id="m-hl" rows="2">${v?.highlights||''}</textarea></label>
+    </div>
+    <div class="foot"><button class="ghost" id="m-cancel">取消</button><button class="primary" id="m-save">保存</button></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('m-cancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
+  document.getElementById('m-save').onclick = async ()=>{
+    const body = {
+      name: document.getElementById('m-name').value.trim(),
+      brand: document.getElementById('m-brand').value.trim(),
+      price_cny: Number(document.getElementById('m-price').value),
+      range_km: Number(document.getElementById('m-range').value),
+      range_ext_km: document.getElementById('m-ext').value?Number(document.getElementById('m-ext').value):null,
+      energy_type: document.getElementById('m-energy').value,
+      length_mm: Number(document.getElementById('m-len').value)||null,
+      width_mm: Number(document.getElementById('m-wid').value)||null,
+      height_mm: Number(document.getElementById('m-hei').value)||null,
+      battery_kwh: document.getElementById('m-bat').value?Number(document.getElementById('m-bat').value):null,
+      seats: Number(document.getElementById('m-seat').value)||5,
+      source_url: document.getElementById('m-src').value||null,
+      highlights: document.getElementById('m-hl').value||null,
+    };
+    if(!body.name || !body.brand || !body.price_cny || !body.range_km){ alert('请填写品牌、名称、价格、续航'); return; }
+    const url = v ? '/api/vehicles/'+encodeURIComponent(v.slug) : '/api/vehicles';
+    await j(url, {method: v?'PUT':'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    document.getElementById('modal').classList.remove('open');
+    document.getElementById('drawer').classList.remove('open');
+    await load();
+  };
+}
+
+function openRules(){
+  j('/api/settings/alert-rules').then(r=>{
+    const box = document.getElementById('modalBox');
+    box.innerHTML = `<h3 style="margin:0 0 12px">预警规则</h3>
+      <div class="form">
+        <label>价格变动阈值(%)<input id="r-p" type="number" step="0.1" value="${r.price_threshold_pct}"/></label>
+        <label>高优阈值(%)<input id="r-h" type="number" step="0.1" value="${r.high_severity_pct}"/></label>
+        <label class="full">续航变化告警<select id="r-r"><option value="1" ${r.range_change_alert?'selected':''}>开启</option><option value="0" ${!r.range_change_alert?'selected':''}>关闭</option></select></label>
+      </div>
+      <div class="foot"><button class="ghost" id="r-cancel">取消</button><button class="primary" id="r-save">保存</button></div>`;
+    document.getElementById('modal').classList.add('open');
+    document.getElementById('r-cancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
+    document.getElementById('r-save').onclick = async ()=>{
+      await j('/api/settings/alert-rules', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+        price_threshold_pct: Number(document.getElementById('r-p').value),
+        high_severity_pct: Number(document.getElementById('r-h').value),
+        range_change_alert: document.getElementById('r-r').value === '1',
+      })});
+      document.getElementById('modal').classList.remove('open');
+    };
+  });
 }
 
 document.getElementById('btn-refresh').onclick = load;
+document.getElementById('btn-add').onclick = ()=> openForm(null);
+document.getElementById('btn-rules').onclick = openRules;
+document.getElementById('btn-filter').onclick = async ()=>{ await loadVehicles(); renderChips(); await Promise.all([renderCompare(), renderTrends()]); };
 document.getElementById('btn-scan').onclick = async ()=>{
   const r = await j('/api/alerts/scan', {method:'POST'});
   await j('/api/reports/scan', {method:'POST'});
-  await load();
+  await Promise.all([renderAlerts(), renderReport(), load()]);
   alert(r.created.length ? `新增预警 ${r.created.length} 条` : '未发现新的变动');
 };
+document.getElementById('a-status').onchange = renderAlerts;
+document.getElementById('a-type').onchange = renderAlerts;
+document.getElementById('a-level').onchange = renderAlerts;
+document.querySelectorAll('#trend-days .tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('#trend-days .tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+  state.trendDays = Number(t.dataset.v); renderTrends();
+});
+document.querySelectorAll('#trend-metric .tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('#trend-metric .tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+  state.trendMetric = t.dataset.v; renderTrends();
+});
 
 load().catch(e=>{ document.getElementById('report').textContent = '加载失败：' + e.message; });
 </script>

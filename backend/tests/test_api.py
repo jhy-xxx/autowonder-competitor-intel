@@ -57,3 +57,43 @@ def test_daily_report():
     assert r.status_code == 200
     assert "车型" in r.json()["summary"]
     assert client.get("/api/reports/daily").json()["summary"]
+
+
+def test_vehicle_filters_and_history():
+    r = client.get('/api/vehicles?energy=EREV')
+    assert r.json()['total'] == 2
+    assert client.get('/api/vehicles?price_max=220000').json()['total'] >= 1
+    hist = client.get('/api/vehicles/su7/history').json()['list']
+    assert hist and 'source_url' in hist[0]
+
+
+def test_vehicle_crud_and_alert_patch():
+    created = client.post('/api/vehicles', json={
+        'name': '测试车型 A', 'brand': 'TEST', 'price_cny': 199900, 'range_km': 600,
+        'energy_type': 'BEV', 'source_url': 'https://example.com', 'highlights': '测试'
+    })
+    assert created.status_code == 200
+    slug = created.json()['slug']
+    upd = client.put(f'/api/vehicles/{slug}', json={
+        'name': '测试车型 A', 'brand': 'TEST', 'price_cny': 189900, 'range_km': 620,
+        'energy_type': 'BEV', 'source_url': 'https://example.com', 'highlights': '测试'
+    })
+    assert upd.status_code == 200
+    alerts = client.get('/api/alerts?status=new').json()['list']
+    if alerts:
+        aid = alerts[0]['id']
+        assert client.patch(f'/api/alerts/{aid}', json={'status': 'read'}).status_code == 200
+        assert client.get('/api/alerts?status=read').json()['list']
+    assert client.delete(f'/api/vehicles/{slug}').json()['ok'] is True
+
+
+def test_rules_and_export():
+    rules = client.get('/api/settings/alert-rules').json()
+    assert rules['price_threshold_pct'] >= 0.1
+    r = client.put('/api/settings/alert-rules', json={
+        'price_threshold_pct': 1.5, 'high_severity_pct': 6, 'range_change_alert': True
+    })
+    assert r.json()['price_threshold_pct'] == 1.5
+    exp = client.get('/api/reports/export.csv')
+    assert exp.status_code == 200 and 'report_date' in exp.text
+    assert client.get('/api/reports/history').status_code == 200
