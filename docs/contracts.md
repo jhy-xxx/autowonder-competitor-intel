@@ -34,3 +34,16 @@ DailyReport { report_date, summary, created_at }
 - 续航：CLTC 数值变化触发 medium。
 - 当日去重（同车型/同类型/同新值）。
 - 首日无基线不告警。
+
+## v1.1 新增接口
+
+| Method | Path | 说明 |
+|---|---|---|
+| GET | `/api/vehicles?energy=&price_min=&price_max=&sort=&q=` | 筛选/排序/搜索 |
+| POST/PUT/DELETE | `/api/vehicles`、`/api/vehicles/{slug}` | 车型新增/编辑/下架（DELETE 为软下架） |
+| GET | `/api/vehicles/{slug}/history` | 采集历史（含来源与 fixture 标记） |
+| GET | `/api/trends?slug=&days=7\|30\|90&metric=price\|range` | 多粒度/多指标趋势 |
+| PATCH | `/api/alerts/{id}` | `{"status":"new\|read\|ignored"}` |
+| GET | `/api/settings/alert-rules` / PUT 同名 | 阈值规则 |
+| GET | `/api/reports/history` | 简报历史 |
+| GET | `/api/reports/export.csv` | 简报导出（UTF-8） |
