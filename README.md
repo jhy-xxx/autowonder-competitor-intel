@@ -83,3 +83,23 @@ cd backend
 .venv/bin/python -m pytest -q
 .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8788
 ```
+
+### v1.3 官方来源、采集健康与站内订阅
+
+- 五款在册车型分别绑定官方来源及解析器。Model Y 读取配置器内后驱款型对象，小米从首发 SU7 官方 PDF 取标准版列，ES6 核对 75 kWh 口径，理想 L6 和问界 M7 使用对应首发规格。旧款发布资料体现发布时规格，不能作为当前成交报价。详情历史展示每个字段的版本、解析器、来源及采集时间，缺字段标记沿用。
+- 采集前检查 robots.txt；拒绝、网络故障和未识别版本均记录原因。全量批次中各车独立执行。数据健康可查看最近任务、失败和单车重试，距最近成功超过 48 小时提示陈旧。部分字段成功也算一次成功，具体字段请查看证据。
+- 车型编辑和快照 API 可填写价格生效时间，默认取采集时间。晨榜、周报按生效日统计。扫描按每车进度逐条处理两次扫描之间的快照。
+- “我的订阅”按关注车型和最低级别显示即时明细或最近七个完整自然日的每日摘要。Webhook 地址只保存在本机 SQLite。本地单用户演示共用同一份设置。
+- 抽屉和弹窗支持嵌套焦点管理、Tab 循环与 Esc 返回。趋势图提供指标、时间范围和最新值的读屏说明。
+
+```bash
+cd backend
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest -q
+.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8788
+# 另开终端，进入 backend 后执行
+.venv/bin/python collector.py --online
+.venv/bin/python collector.py --online --only model-y
+```
+
+2026-12-02 隔离库实采：Model Y 两字段均成功（263500 元、593 km）；小米首发 SU7 解析到 700 km，价格沿用；问界新 M7 Plus 五座后驱从发布资料解析到 249800 元、240 km。ES6 只返回动态页面外壳；理想投资者站 robots.txt 返回 403。后两款未新增快照。来源清单见 [sources.py](backend/sources.py)，调用方式见 [接口契约](docs/contracts.md)。

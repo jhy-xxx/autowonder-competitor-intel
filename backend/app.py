@@ -1,4 +1,4 @@
-"""汽车竞品情报系统 · FastAPI 应用（v1.2）。"""
+"""汽车竞品情报系统 · FastAPI 应用（v1.3）。"""
 from __future__ import annotations
 
 import csv
@@ -8,18 +8,27 @@ import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from html import escape
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("COMPETITOR_DB", BASE_DIR / "data.db"))
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS scan_progress (slug TEXT PRIMARY KEY, snapshot_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS collect_runs (
+    id INTEGER PRIMARY KEY, batch TEXT NOT NULL, slug TEXT NOT NULL, online INTEGER NOT NULL,
+    started_at TEXT NOT NULL, finished_at TEXT, elapsed_ms INTEGER, status TEXT NOT NULL,
+    error TEXT, fields TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_collect_slug ON collect_runs(slug,id);
 CREATE TABLE IF NOT EXISTS vehicles (
     slug TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -68,8 +77,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 MIGRATIONS = {
     "vehicles": {"energy_type": "TEXT DEFAULT 'BEV'", "status": "TEXT DEFAULT 'active'"},
-    "spec_snapshots": {"origin": "TEXT"},
-    "alerts": {"status": "TEXT DEFAULT 'new'"},
+    "spec_snapshots": {"origin": "TEXT", "evidence_json": "TEXT", "effective_at": "TEXT"},
+    "alerts": {"status": "TEXT DEFAULT 'new'", "effective_at": "TEXT", "snapshot_id": "INTEGER"},
 }
 
 SEED = [
@@ -98,7 +107,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="汽车竞品情报系统", version="1.2.0", lifespan=lifespan)
+app = FastAPI(title="汽车竞品情报系统", version="1.3.0", lifespan=lifespan)
 
 
 def db() -> sqlite3.Connection:
@@ -118,15 +127,34 @@ def ensure_columns(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     with closing(db()) as conn:
         existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if existing and any(
+        if existing and (not {"collect_runs","scan_progress"} <= existing or any(
             table not in existing or not set(columns) <= {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
             for table, columns in MIGRATIONS.items()
-        ):
+        )):
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             with closing(sqlite3.connect(f"{DB_PATH}.{stamp}.bak")) as backup:
                 conn.backup(backup)
         conn.executescript(SCHEMA)
         ensure_columns(conn)
+        conn.execute("UPDATE spec_snapshots SET effective_at=captured_at WHERE effective_at IS NULL")
+        conn.execute("UPDATE alerts SET effective_at=created_at WHERE effective_at IS NULL")
+        conn.executescript("""
+            CREATE TRIGGER IF NOT EXISTS snapshot_effective_default AFTER INSERT ON spec_snapshots
+            WHEN NEW.effective_at IS NULL BEGIN
+                UPDATE spec_snapshots SET effective_at=NEW.captured_at WHERE id=NEW.id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS alert_effective_default AFTER INSERT ON alerts
+            WHEN NEW.effective_at IS NULL BEGIN
+                UPDATE alerts SET effective_at=NEW.created_at WHERE id=NEW.id;
+            END;
+            CREATE INDEX IF NOT EXISTS snapshot_vehicle_id ON spec_snapshots(vehicle_slug,id);
+            CREATE INDEX IF NOT EXISTS alerts_effective ON alerts(effective_at);
+        """)
+        # 老库仅衔接最近一对记录，此后逐快照推进，避免重放整段旧历史。
+        if "scan_progress" not in existing:
+            conn.execute("INSERT OR IGNORE INTO scan_progress SELECT slug,COALESCE((SELECT id FROM spec_snapshots "
+                     "WHERE vehicle_slug=vehicles.slug ORDER BY id DESC LIMIT 1 OFFSET 1),0) FROM vehicles")
+
         if conn.execute("SELECT COUNT(*) AS n FROM settings WHERE key='alert_rules'").fetchone()["n"] == 0:
             conn.execute("INSERT INTO settings(key,value) VALUES('alert_rules',?)", (json.dumps(DEFAULT_RULES),))
         conn.commit()
@@ -162,19 +190,11 @@ def alert_rules() -> dict:
     return rules
 
 
-def analyze(slug: str, rules: dict | None = None) -> list[dict]:
-    """基于最近两次快照产生预警；首日无基线不告警。"""
-    rules = rules or alert_rules()
-    with closing(db()) as conn:
-        rows = conn.execute(
-            "SELECT * FROM spec_snapshots WHERE vehicle_slug=? ORDER BY captured_at DESC, id DESC LIMIT 2",
-            (slug,),
-        ).fetchall()
-    if len(rows) < 2:
+def analyze(latest, prev, rules):
+    """按采集顺序比较相邻快照，生效日期用于归属，样例不作为官网变动的证据。"""
+    if not prev or latest["fixture"] or (prev["fixture"] and latest["origin"]=="official"):
         return []
-    latest, prev = rows[0], rows[1]
-    if latest["fixture"]:
-        return []
+    slug = latest["vehicle_slug"]
     out = []
     if prev["price_cny"]:
         delta = (latest["price_cny"] - prev["price_cny"]) / prev["price_cny"] * 100
@@ -228,7 +248,14 @@ def list_vehicles(energy: str | None = None, price_min: int | None = None, price
     return {"total": len(rows), "list": [dict(r) for r in rows]}
 
 
+def effective_time(value, captured):
+    if value and value.tzinfo:
+        value = value.astimezone(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
+    return value.isoformat(timespec="seconds") if value else captured
+
+
 class VehicleIn(BaseModel):
+    effective_at: datetime | None = None
     name: str
     brand: str
     price_cny: int = Field(gt=0)
@@ -262,9 +289,10 @@ def create_vehicle(payload: VehicleIn):
              payload.highlights, payload.source_url, now, payload.energy_type, "active"),
         )
         conn.execute(
-            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin)"
-            " VALUES(?,?,?,?,?,?,0,'manual')",
-            (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(), ensure_ascii=False), now, payload.source_url),
+            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin,effective_at)"
+            " VALUES(?,?,?,?,?,?,0,'manual',?)",
+            (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(mode="json"), ensure_ascii=False), now, payload.source_url,
+             effective_time(payload.effective_at, now)),
         )
         conn.commit()
     return {"ok": True, "slug": slug}
@@ -284,9 +312,10 @@ def update_vehicle(slug: str, payload: VehicleIn):
              payload.energy_type, payload.highlights, payload.source_url, now, slug),
         )
         conn.execute(
-            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin)"
-            " VALUES(?,?,?,?,?,?,0,'manual')",
-            (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(), ensure_ascii=False), now, payload.source_url),
+            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,origin,effective_at)"
+            " VALUES(?,?,?,?,?,?,0,'manual',?)",
+            (slug, payload.price_cny, payload.range_km, json.dumps(payload.model_dump(mode="json"), ensure_ascii=False), now, payload.source_url,
+             effective_time(payload.effective_at, now)),
         )
         conn.commit()
     return {"ok": True, "slug": slug}
@@ -315,11 +344,16 @@ def get_vehicle(slug: str):
 def vehicle_history(slug: str, limit: int = 30):
     with closing(db()) as conn:
         rows = conn.execute(
-            "SELECT id,captured_at,price_cny,range_km,source_url,fixture,origin FROM spec_snapshots"
+            "SELECT id,captured_at,price_cny,range_km,source_url,fixture,origin,evidence_json,effective_at FROM spec_snapshots"
             " WHERE vehicle_slug=? ORDER BY captured_at DESC, id DESC LIMIT ?",
             (slug, limit),
         ).fetchall()
-    return {"slug": slug, "list": [dict(r) for r in rows]}
+    history = []
+    for row in rows:
+        item = dict(row)
+        item["evidence"] = json.loads(item.pop("evidence_json") or "{}")
+        history.append(item)
+    return {"slug": slug, "list": history}
 
 
 @app.get("/api/compare")
@@ -354,25 +388,27 @@ class SnapshotIn(BaseModel):
     source_url: str | None = None
     fixture: bool = False
     config: dict | None = None
+    effective_at: datetime | None = None
 
 
 @app.post("/api/snapshots")
 def add_snapshot(payload: SnapshotIn):
     now = datetime.now().isoformat(timespec="seconds")
+    effective_at = effective_time(payload.effective_at, now)
     with closing(db()) as conn:
         if not conn.execute("SELECT 1 FROM vehicles WHERE slug=?", (payload.slug,)).fetchone():
             raise HTTPException(404, "vehicle not found")
         conn.execute(
-            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture)"
-            " VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO spec_snapshots(vehicle_slug,price_cny,range_km,config_json,captured_at,source_url,fixture,effective_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
             (payload.slug, payload.price_cny, payload.range_km,
              json.dumps(payload.config, ensure_ascii=False) if payload.config else None,
-             now, payload.source_url, int(payload.fixture)),
+             now, payload.source_url, int(payload.fixture), effective_at),
         )
         conn.execute("UPDATE vehicles SET price_cny=?, range_km=?, updated_at=? WHERE slug=?",
                      (payload.price_cny, payload.range_km, now, payload.slug))
         conn.commit()
-    return {"ok": True, "captured_at": now}
+    return {"ok": True, "captured_at": now, "effective_at": effective_at}
 
 
 @app.get("/api/alerts")
@@ -422,21 +458,26 @@ def scan_alerts():
         slugs = [r["slug"] for r in conn.execute("SELECT slug FROM vehicles WHERE status='active'").fetchall()]
         now = datetime.now().isoformat(timespec="seconds")
         for slug in slugs:
-            for a in analyze(slug, rules):
-                exists = conn.execute(
-                    "SELECT 1 FROM alerts WHERE vehicle_slug=? AND type=? AND new_value=? AND created_at>=?",
-                    (slug, a["type"], a["new"], min(now[:10], a["captured_at"])),
-                ).fetchone()
-                if exists:
-                    continue
-                conn.execute(
-                    "INSERT INTO alerts(vehicle_slug,type,severity,message,old_value,new_value,created_at,status)"
-                    " VALUES(?,?,?,?,?,?,?,'new')",
-                    (slug, a["type"], a["severity"], a["message"], a["old"], a["new"], now),
-                )
-                created.append(a["message"])
-        if created:
-            conn.commit()
+            cursor = conn.execute("SELECT snapshot_id FROM scan_progress WHERE slug=?", (slug,)).fetchone()
+            last_id = cursor[0] if cursor else 0
+            previous = conn.execute("SELECT * FROM spec_snapshots WHERE vehicle_slug=? AND id<=? "
+                                    "ORDER BY id DESC LIMIT 1", (slug,last_id)).fetchone()
+            for latest in conn.execute("SELECT * FROM spec_snapshots WHERE vehicle_slug=? AND id>? ORDER BY id",
+                                       (slug,last_id)):
+                for alert in analyze(latest, previous, rules):
+                    legacy = conn.execute("SELECT 1 FROM alerts WHERE snapshot_id IS NULL AND vehicle_slug=? "
+                                          "AND type=? AND old_value=? AND new_value=? AND created_at>=?",
+                                          (slug,alert["type"],alert["old"],alert["new"],latest["captured_at"])).fetchone()
+                    if legacy:
+                        continue
+                    conn.execute("INSERT INTO alerts(vehicle_slug,type,severity,message,old_value,new_value,"
+                                 "created_at,status,effective_at,snapshot_id) VALUES(?,?,?,?,?,?,?,'new',?,?)",
+                                 (slug,alert["type"],alert["severity"],alert["message"],alert["old"],alert["new"],
+                                  now,latest["effective_at"],latest["id"]))
+                    created.append(alert["message"])
+                previous, last_id = latest, latest["id"]
+            conn.execute("INSERT OR REPLACE INTO scan_progress VALUES(?,?)", (slug,last_id))
+        conn.commit()
     return {"created": created}
 
 
@@ -519,8 +560,8 @@ def export_reports():
 def period_alerts(conn, start: date, end: date):
     return conn.execute(
         "SELECT a.*, COALESCE(v.name,a.vehicle_slug) AS vehicle_name FROM alerts a "
-        "LEFT JOIN vehicles v ON v.slug=a.vehicle_slug WHERE created_at>=? AND created_at<? "
-        "ORDER BY created_at DESC,a.id DESC", (start.isoformat(), (end + timedelta(days=1)).isoformat())
+        "LEFT JOIN vehicles v ON v.slug=a.vehicle_slug WHERE a.effective_at>=? AND a.effective_at<? "
+        "ORDER BY a.effective_at DESC,a.id DESC", (start.isoformat(), (end + timedelta(days=1)).isoformat())
     ).fetchall()
 
 
@@ -564,18 +605,107 @@ def weekly_report(end: date | None = None):
     with closing(db()) as conn:
         events = period_alerts(conn, start, end)
         count, samples = conn.execute(
-            "SELECT COUNT(*), COALESCE(SUM(fixture),0) FROM spec_snapshots WHERE captured_at>=? AND captured_at<?",
+            "SELECT COUNT(*), COALESCE(SUM(fixture),0) FROM spec_snapshots WHERE effective_at>=? AND effective_at<?",
             (start.isoformat(), (end + timedelta(days=1)).isoformat())
         ).fetchone()
-    rows = "".join(f"<li><time>{escape(r['created_at'])}</time> · {escape(r['vehicle_name'])}"
+    rows = "".join(f"<li><time>{escape(r['effective_at'])}</time> · {escape(r['vehicle_name'])}"
                    f"<p>{escape(r['message'])}</p></li>" for r in events)
     return (f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width,initial-scale=1"><title>竞品周报 · {end}</title>'
             '<style>body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.7 system-ui;'
             'color:#182739}li{margin:1rem 0}p{margin:.25rem 0}</style><main><h1>竞品周报</h1>'
-            f'<p>{start} 至 {end}（含首尾）</p><p>采集及录入快照 {count} 条，其中样例 {samples} 条。'
+            f'<p>{start} 至 {end}（按生效时间，含首尾）</p><p>采集及录入快照 {count} 条，其中样例 {samples} 条。'
             f'扫描产生预警 {len(events)} 条。</p><h2>价格与续航动态</h2>'
             + (f'<ul>{rows}</ul>' if rows else '<p>本期没有扫描产生的预警。</p>') + '</main></html>')
+
+
+@app.get("/api/collect/runs")
+def collect_runs(limit: int = Query(30, ge=1, le=200)):
+    from sources import SOURCES
+    from collector import expire_runs
+    with closing(db()) as conn:
+        expire_runs(conn)
+        conn.commit()
+        rows = conn.execute("SELECT * FROM collect_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        health = []
+        for v in conn.execute("SELECT slug,name FROM vehicles WHERE status='active' ORDER BY name"):
+            slug = v["slug"]
+            last = conn.execute("SELECT * FROM collect_runs WHERE slug=? ORDER BY id DESC LIMIT 1", (slug,)).fetchone()
+            success = conn.execute("SELECT MAX(finished_at) FROM collect_runs WHERE slug=? AND status='success' "
+                                   "AND online=1", (slug,)).fetchone()[0]
+            health.append({**dict(v), "configured": slug in SOURCES, "last_success": success,
+                           "stale": not success or datetime.fromisoformat(success) < datetime.now()-timedelta(hours=48),
+                           "latest": format_run(last) if last else None})
+    return {"list": [format_run(r) for r in rows], "health": health}
+
+
+def format_run(row):
+    return {**dict(row), "fields": json.loads(row["fields"] or "{}")}
+
+
+@app.post("/api/collect/{slug}/retry")
+def retry_collect(slug: str):
+    from collector import run
+    from sources import SOURCES
+    if slug not in SOURCES or get_vehicle(slug)["status"] != "active":
+        raise HTTPException(404, "未找到可采集的在跟车型")
+    return run([slug])[0]
+
+
+class Subscription(BaseModel):
+    vehicles: list[str] = Field(default_factory=list, max_length=200)
+    min_severity: Literal["medium", "high"] = "medium"
+    frequency: Literal["immediate", "daily"] = "immediate"
+    webhook_url: HttpUrl | None = None
+
+
+def subscription(conn):
+    row = conn.execute("SELECT value FROM settings WHERE key='subscription'").fetchone()
+    return Subscription.model_validate_json(row[0]) if row else Subscription()
+
+
+@app.get("/api/subscription")
+def read_subscription():
+    with closing(db()) as conn:
+        return subscription(conn)
+
+
+@app.put("/api/subscription")
+def save_subscription(payload: Subscription):
+    with closing(db()) as conn:
+        available = {r[0] for r in conn.execute("SELECT slug FROM vehicles WHERE status='active'")}
+        if not set(payload.vehicles) <= available:
+            raise HTTPException(422, "订阅包含不存在或已下架的车型")
+        payload.vehicles = list(dict.fromkeys(payload.vehicles))
+        conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('subscription',?)",
+                     (payload.model_dump_json(),))
+        conn.commit()
+    return payload
+
+
+@app.get("/api/subscription/feed")
+def subscription_feed(limit: int = Query(30, ge=1, le=200)):
+    with closing(db()) as conn:
+        spec = subscription(conn)
+        items = []
+        if spec.vehicles:
+            marks = ",".join("?" for _ in spec.vehicles)
+            sql = (f"SELECT a.*,v.name FROM alerts a JOIN vehicles v ON v.slug=a.vehicle_slug "
+                   f"WHERE v.status='active' AND a.status!='ignored' AND a.vehicle_slug IN ({marks}) ")
+            args = list(spec.vehicles)
+            if spec.min_severity == "high":
+                sql += "AND a.severity='high' "
+            if spec.frequency == "daily":
+                # 每日摘要在发现日结束后发布，保留最近七个完整自然日。
+                today = date.today()
+                sql += "AND a.created_at>=? AND a.created_at<? "
+                args.extend([(today-timedelta(days=7)).isoformat(),today.isoformat()])
+                sql = ("SELECT substr(created_at,1,10) AS day,name,vehicle_slug,COUNT(*) AS count FROM ("+
+                       sql+") GROUP BY day,name,vehicle_slug ORDER BY day DESC,name LIMIT ?")
+            else:
+                sql += "ORDER BY a.created_at DESC,a.id DESC LIMIT ?"
+            items = [dict(r) for r in conn.execute(sql, [*args,limit])]
+    return {"frequency": spec.frequency, "list": items}
 
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

@@ -184,18 +184,18 @@ def test_search_highlight_source_and_price_bounds():
 
 
 def test_collector_failure_then_price_only(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["collector.py", "--online", "--only", "su7"])
+    monkeypatch.setattr(sys, "argv", ["collector.py", "--online", "--only", "l6"])
     monkeypatch.setattr(collector.time, "sleep", lambda n: None)
-    client.post("/api/snapshots", json={"slug": "su7", "price_cny": 230000, "range_km": 715})
+    client.post("/api/snapshots", json={"slug": "l6", "price_cny": 230000, "range_km": 715})
     monkeypatch.setattr(collector, "fetch", lambda url: "未公布")
     collector.main()
-    history = "/api/vehicles/su7/history"
+    history = "/api/vehicles/l6/history"
     assert len(client.get(history).json()["list"]) == 2
-    assert client.get("/api/vehicles/su7").json()["price_cny"] == 230000
-    monkeypatch.setattr(collector, "fetch", lambda url: '{"price":225000}')
+    assert client.get("/api/vehicles/l6").json()["price_cny"] == 230000
+    monkeypatch.setattr(collector, "fetch", lambda url: 'Li L6 will offer Pro and Max trims at retail prices of RMB225,000')
     collector.main()
     row = client.get(history).json()["list"][0]
-    assert (row["origin"], row["price_cny"], row["range_km"]) == ("page_price", 225000, 715)
+    assert (row["origin"], row["price_cny"], row["range_km"]) == ("official", 225000, 715)
 
 
 def test_migration_backed_up_once():
@@ -208,3 +208,90 @@ def test_migration_backed_up_once():
     with closing(sqlite3.connect(backup)) as conn:
         assert "origin" not in [r[1] for r in conn.execute("PRAGMA table_info(spec_snapshots)")]
         assert conn.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0] == 5
+
+def test_failed_retry_keeps_snapshot_and_creates_no_alert(monkeypatch):
+    monkeypatch.setattr(collector, "fetch", lambda url: "暂无规格")
+    before = client.get("/api/vehicles/l6/history").json()
+    r = client.post("/api/collect/l6/retry").json()
+    assert r["status"] == "failed" and r["error"]
+    assert client.get("/api/vehicles/l6/history").json() == before
+    assert client.post("/api/alerts/scan").json()["created"] == []
+    assert client.post("/api/collect/unknown/retry").status_code == 404
+
+
+def test_collect_runs_health_and_stale(monkeypatch):
+    monkeypatch.setattr(collector, "fetch", lambda url: "Li L6 will offer Pro and Max trims at retail prices of RMB249,800")
+    client.post("/api/collect/l6/retry")
+    data = client.get("/api/collect/runs?limit=1").json()
+    assert len(data["list"]) == 1
+    row = data["list"][0]
+    assert row["started_at"] and row["finished_at"] and row["elapsed_ms"] >= 0
+    assert row["fields"]["range_km"]["status"] == "carried"
+    assert not next(v for v in data["health"] if v["slug"]=="l6")["stale"]
+    with closing(api.db()) as conn:
+        conn.execute("UPDATE collect_runs SET finished_at='2020-01-01T00:00:00'")
+        conn.commit()
+    assert all(v["stale"] for v in client.get("/api/collect/runs").json()["health"])
+    assert client.get("/api/collect/runs?limit=0").status_code == 422
+
+
+def test_backdated_changes_and_intermediate_scan():
+    for price, day in [(180000, "2025-06-14T16:30:00Z"), (150000, "2025-06-16T12:30:00")]:
+        r = client.post("/api/snapshots", json={"slug":"su7","price_cny":price,"range_km":700,"effective_at":day})
+        assert r.status_code == 200
+    assert len(client.post("/api/alerts/scan").json()["created"]) == 2
+    assert not client.post("/api/alerts/scan").json()["created"]
+    assert client.get("/api/briefing?day=2025-06-15").json()["changes"][0]["new_value"] == "180000"
+    assert "预警 1 条" in client.get("/api/reports/weekly?end=2025-06-15").text
+    assert not client.get("/api/briefing").json()["changes"]
+    assert client.post("/api/snapshots",json={"slug":"su7","price_cny":123,"range_km":12,"effective_at":"无效"}).status_code == 422
+
+
+def test_subscription_frequency_and_filter():
+    with closing(api.db()) as conn:
+        event(conn)
+        event(conn, day=date.today()-timedelta(days=1))
+        event(conn, status="ignored")
+        conn.execute("UPDATE alerts SET severity='medium' WHERE id=2")
+        conn.commit()
+    spec = {"vehicles":["su7"],"min_severity":"high"}
+    assert client.put("/api/subscription",json=spec).status_code == 200
+    assert len(client.get("/api/subscription/feed").json()["list"]) == 1
+    spec.update(frequency="daily",min_severity="medium")
+    client.put("/api/subscription",json=spec)
+    assert client.get("/api/subscription/feed").json()["list"][0]["count"] == 1
+    client.put("/api/subscription",json={"vehicles":["l6"]})
+    assert not client.get("/api/subscription/feed").json()["list"]
+    assert client.put("/api/subscription",json={"vehicles":["未知"]}).status_code == 422
+    assert client.get("/api/subscription/feed?limit=-1").status_code == 422
+
+
+def test_webhook_configuration_only():
+    url = "https://example.invalid/alerts"
+    assert client.put("/api/subscription",json={"webhook_url":url}).status_code == 200
+    assert client.get("/api/subscription").json()["webhook_url"] == url
+    assert client.put("/api/subscription",json={"webhook_url":"无效地址"}).status_code == 422
+
+
+def test_parsers_bind_trim_currency_and_ev_range():
+    from sources import aito, ideal, tesla
+    import json
+    def trim(name, price, distance):
+        return {"name":name,"group":"TRIM","pricing":[{"type":"base_plus_trim","value":price,"context":"CNY"}],
+                "lexicon_specs":{"range":distance,"range_units_override":{"content":"(CLTC)"}}}
+    html = json.dumps({"$MTY1":trim("长续航后轮驱动版",300000,800),
+                       "$MTY2":trim("Model Y 后轮驱动版",263500,593)},ensure_ascii=False)
+    assert tesla(html) == (263500,593)
+    assert ideal("Li L6 will offer Pro and Max trims at retail prices of RMB249,800 and RMB279,800. "
+                 "CLTC range of 1,390 kilometers and a CLTC range of 212 kilometers under EV mode") == (249800,212)
+    assert aito("M7 Plus 五座四驱版 28.48 万元") == (None,None)
+
+
+def test_capture_time_default_and_manual_form():
+    data = {"name":"试验车","brand":"测试","price_cny":100000,"range_km":300}
+    slug = client.post("/api/vehicles",json=data).json()["slug"]
+    hist = f"/api/vehicles/{slug}/history"
+    first = client.get(hist).json()["list"][0]
+    assert first["effective_at"] == first["captured_at"]
+    assert client.put(f"/api/vehicles/{slug}",json={**data,"effective_at":"2024-03-20T09:00:00"}).status_code==200
+    assert client.get(hist).json()["list"][0]["effective_at"] == "2024-03-20T09:00:00"

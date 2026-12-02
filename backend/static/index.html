@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>汽车竞品情报 · 每日工作台 v1.2</title>
+<title>汽车竞品情报 · 每日工作台 v1.3</title>
 <style>
   :root{--bg:#0b1220;--panel:#121b2e;--line:#22314d;--text:#e6edf7;--muted:#8ea3c4;--acc:#3da9fc;--good:#2ecc71;--warn:#f5a623;--bad:#ff5c5c}
   *{box-sizing:border-box}
@@ -98,7 +98,13 @@
 </header>
 <main>
   <section class="card"><h2>今日指导价变动 <small id="asOf" class="muted"></small></h2>
-    <div class="muted">按扫描预警的绝对变幅排序，最多展示五条。</div><div id="morning">正在读取今日动态…</div></section>
+    <div class="muted">按价格生效日归集，以绝对变幅排序，最多展示五条。</div><div id="morning">正在读取今日动态…</div></section>
+  <section class="card"><h2>我的订阅</h2><div id="feed" aria-live="polite"></div>
+    <details><summary>设置订阅</summary><form id="subForm"><fieldset><legend>关注车型</legend><div id="subCars"></div></fieldset>
+    <div class="toolbar"><label>最低级别 <select id="severity"><option value="medium">中及以上</option><option value="high">仅高</option></select></label>
+    <label>提醒频率 <select id="frequency"><option value="immediate">即时明细</option><option value="daily">每日摘要（次日可见）</option></select></label></div>
+    <label>Webhook 地址（预留，仅保存） <input type="url" id="webhook"></label> <button>保存订阅</button></form></details></section>
+  <section class="card"><h2>数据健康</h2><p id="failures"></p><div id="health"></div><details><summary>最近采集记录</summary><div id="runLog"></div></details></section>
   <div class="kpis" id="kpis"></div>
 
   <section class="card">
@@ -122,7 +128,7 @@
         <span class="tabs" id="trend-days"><button class="tab on" data-v="7">7 天</button><button class="tab" data-v="30">30 天</button><button class="tab" data-v="90">90 天</button></span>
         <span class="tabs" id="trend-metric"><button class="tab on" data-v="price">价格</button><button class="tab" data-v="range">续航</button></span>
       </h2>
-      <svg id="trend" class="trend" viewBox="0 0 820 250" preserveAspectRatio="none"></svg>
+      <svg role="img" aria-label="已选车型的价格或续航趋势" aria-describedby="legend" id="trend" class="trend" viewBox="0 0 820 250" preserveAspectRatio="none"></svg>
       <div class="legend" id="legend"></div>
     </section>
     <section class="card">
@@ -143,8 +149,8 @@
   </section>
 </main>
 
-<div class="drawer" id="drawer"></div>
-<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
 
 <script>
 const state = { all: [], vehicles: [], selected: new Set(), colors: {}, trendDays: 7, trendMetric: 'price', editing: null };
@@ -179,6 +185,52 @@ try{
   const saved=JSON.parse(localStorage.getItem('intel.filters'));
   if(Array.isArray(saved))filterIds.forEach((id,i)=>{if(typeof saved[i]==='string')$(id).value=saved[i]});
 }catch{}
+async function renderFeed(){
+  const data=await j('/api/subscription/feed');
+  $('feed').innerHTML=data.list.map(item=>data.frequency==='daily'?
+    `<div class="hist">${esc(item.day)} · ${esc(item.name)} · ${item.count} 条提醒</div>`:
+    `<div class="hist">${esc(item.created_at)} · ${esc(item.name)} · ${esc(item.message)}</div>`
+  ).join('')||(data.frequency==='daily'?'最近七个完整自然日没有命中提醒。':'尚无命中提醒。');
+}
+setInterval(()=>{if(!document.hidden)renderFeed().catch(()=>{})},60000);
+async function renderSubscription(){
+  const spec=await j('/api/subscription');
+  $('subCars').innerHTML=state.all.map(v=>`<label><input type="checkbox" value="${esc(v.slug)}" ${spec.vehicles.includes(v.slug)?'checked':''}> ${esc(v.name)}</label>`).join(' ');
+  $('severity').value=spec.min_severity;$('frequency').value=spec.frequency;$('webhook').value=spec.webhook_url||'';
+  await renderFeed();
+}
+$('subForm').onsubmit=async e=>{
+  e.preventDefault();
+  const vehicles=Array.from($('subCars').querySelectorAll(':checked'),i=>i.value);
+  await j('/api/subscription',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    vehicles,min_severity:$('severity').value,frequency:$('frequency').value,webhook_url:$('webhook').value.trim()||null
+  })});
+  await renderFeed();notice('订阅已保存');
+};
+
+const runLabels={success:'成功',failed:'失败',skipped:'跳过',running:'进行中'};
+async function renderHealth(){
+  const {health,list}=await j('/api/collect/runs');
+  const failures=health.filter(v=>v.latest?.status==='failed');
+  $('failures').textContent=failures.length?'最近一次采集失败：'+failures.map(v=>v.name).join('、'):'当前没有最近一次采集失败的车型';
+  $('health').innerHTML=health.map(v=>{
+    const r=v.latest;
+    const freshness=v.last_success?(v.stale?'超过 48 小时':'最近成功')+' · '+v.last_success:'尚无成功采集';
+    return `<div class="hist"><b>${esc(v.name)}</b> · ${r?runLabels[r.status]:'未运行'} <span class="${v.stale?'delta':'muted'}">${esc(freshness)}</span>
+      ${v.configured?`<button class="small" data-retry="${esc(v.slug)}" aria-label="重新采集${esc(v.name)}">单车重试</button>`:'未绑定来源'}
+      ${r?.error?`<div>${esc(r.error)}</div>`:''}</div>`;
+  }).join('')||'尚无跟踪车型';
+  $('runLog').innerHTML=list.map(r=>`<div class="hist">${esc(r.started_at)} · ${esc(r.slug)} · ${runLabels[r.status]} · ${r.elapsed_ms??'—'} ms ${esc(r.error)}</div>`).join('')||'尚无采集记录';
+}
+$('health').onclick=async e=>{
+  const btn=e.target.closest('[data-retry]');if(!btn)return;
+  btn.disabled=true;btn.textContent='正在采集…';
+  try{
+    const r=await j('/api/collect/'+encodeURIComponent(btn.dataset.retry)+'/retry',{method:'POST'});
+    await load();notice('采集'+runLabels[r.status]+(r.error?' · '+r.error:''));
+  }finally{btn.disabled=false;btn.textContent='单车重试'}
+};
+
 async function renderMorning(){
   const data=await j('/api/briefing');
   state.alertNew=data.unread; state.through=data.through_id;
@@ -208,7 +260,7 @@ async function load(){
   state.all = all.list;
   await loadVehicles();
   await renderMorning(); renderKpis(); renderChips();
-  await Promise.all([renderCompare(), renderAlerts(), renderReport(), renderTrends()]);
+  await Promise.all([renderCompare(), renderAlerts(), renderReport(), renderTrends(), renderHealth(), renderSubscription()]);
   notice('');
 }
 
@@ -295,6 +347,8 @@ async function renderTrends(){
     const t = await j(`/api/trends?slug=${encodeURIComponent(s)}&days=${state.trendDays}&metric=${state.trendMetric}`);
     series.push({slug:s, points:t.points});
   }
+  svg.setAttribute('aria-label',`近 ${state.trendDays} 天${state.trendMetric==='price'?'指导价':'纯电续航'}趋势。`+
+    series.map(s=>{const p=s.points.at(-1);return s.slug+'：'+(p?(p.value+(state.trendMetric==='price'?'元':'公里')):'暂无快照')}).join('；'));
   const allVals = series.flatMap(x=>x.points.map(p=>p.value));
   if(allVals.length < 2){
     svg.innerHTML = '<text x="20" y="120" fill="#8ea3c4" font-size="13">当前范围内快照不足，录入第二期采集后显示趋势</text>';
@@ -344,8 +398,8 @@ async function renderAlerts(){
         ${x.status!=='ignored'?`<button class="small ghost" data-ignore="${x.id}">忽略</button>`:''}
       </div>
     </div></div>`).join('') : '<div class="empty">暂无预警 · 调整筛选或点击「扫描预警」</div>';
-  el.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ack,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); await renderMorning(); await renderAlerts();});
-  el.querySelectorAll('[data-ignore]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ignore,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'ignored'})}); await renderMorning(); await renderAlerts();});
+  el.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ack,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); await renderMorning(); await renderAlerts(); await renderFeed();});
+  el.querySelectorAll('[data-ignore]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ignore,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'ignored'})}); await renderMorning(); await renderAlerts(); await renderFeed();});
   renderKpis();
 }
 
@@ -363,7 +417,7 @@ async function openDrawer(slug){
   const h = await j('/api/vehicles/'+encodeURIComponent(slug)+'/history');
   const d = document.getElementById('drawer');
   d.innerHTML = `
-    <button class="small ghost" onclick="document.getElementById('drawer').classList.remove('open')">关闭</button>
+    <button class="small ghost" onclick="closeLayer('drawer')">关闭</button>
     <h3 style="margin-top:12px">${esc(v.brand)} ${esc(v.name)}</h3>
     <div class="muted">${v.energy_type==='EREV'?'增程':'纯电'} · 更新于 ${(v.updated_at||'').replace('T',' ')}</div>
     <div class="kv">
@@ -376,15 +430,15 @@ async function openDrawer(slug){
       <span class="k">来源</span><span>${sourceLink(v.source_url)}</span>
     </div>
     <h4 style="margin:18px 0 8px">采集历史（可追溯）</h4>
-    ${h.list.map(x=>`<div class="hist">${x.captured_at.replace('T',' ')} · ${wan(x.price_cny)} 万 · ${x.range_km} km <span class="tag read">${x.fixture?'演示样例':x.origin==='page_price'?'网页提取价格 · 续航沿用':x.origin==='manual'?'手工录入':'录入记录 · 待复核'}</span><br/><span class="muted">${sourceLink(x.source_url)}</span></div>`).join('') || '<div class="empty">暂无历史</div>'}
+    ${h.list.map(x=>`<div class="hist">${esc(x.captured_at)} 采集 · ${esc(x.effective_at)} 生效 · ${wan(x.price_cny)} 万 · ${x.range_km} km <span class="tag read">${x.fixture?'演示样例':x.origin==='page_price'?'网页提取价格 · 续航沿用':x.origin==='official'?'官网字段采集':x.origin==='manual'?'手工录入':'录入记录 · 待复核'}</span><br/><span class="muted">${sourceLink(x.source_url)}</span>${Object.entries(x.evidence||{}).map(([k,f])=>`<div>${k==='price_cny'?'指导价':'纯电续航'} · ${f.status==='parsed'?'已解析':'沿用'} · ${esc(f.value)} ${esc(f.version)} ${esc(f.parser)} ${esc(f.captured_at)} ${f.source_url?sourceLink(f.source_url):''}</div>`).join('')}</div>`).join('') || '<div class="empty">暂无历史</div>'}
     <div style="display:flex;gap:10px;margin-top:16px"><button id="drawer-edit">编辑车型</button><button class="ghost" id="drawer-archive">下架</button></div>`;
   d.querySelector('#drawer-edit').onclick = ()=> openForm(v);
   d.querySelector('#drawer-archive').onclick = async ()=>{
     if(!confirm('确认下架该车型？')) return;
     await j('/api/vehicles/'+encodeURIComponent(slug), {method:'DELETE'});
-    d.classList.remove('open'); await load();
+    closeLayer('drawer'); await load(); $('btn-add').focus();
   };
-  d.classList.add('open'); d.querySelector('button').focus();
+  openLayer('drawer',d.querySelector('button'));
 }
 
 function openForm(v){
@@ -396,6 +450,7 @@ function openForm(v){
       <label>品牌<input id="m-brand" value="${esc(v?.brand||'')}"/></label>
       <label>名称<input id="m-name" value="${esc(v?.name||'')}"/></label>
       <label>指导价(元)<input id="m-price" type="number" value="${v?.price_cny||''}"/></label>
+      <label>价格生效时间（可选，北京时间）<input id="m-effective" type="datetime-local"></label>
       <label>CLTC续航(km)<input id="m-range" type="number" value="${v?.range_km||''}"/></label>
       <label>综合续航(km)<input id="m-ext" type="number" value="${v?.range_ext_km||''}"/></label>
       <label>能源<select id="m-energy"><option value="BEV" ${v?.energy_type==='EREV'?'':'selected'}>纯电</option><option value="EREV" ${v?.energy_type==='EREV'?'selected':''}>增程</option></select></label>
@@ -408,11 +463,12 @@ function openForm(v){
       <label class="full">亮点配置<textarea id="m-hl" rows="2">${esc(v?.highlights||'')}</textarea></label>
     </div>
     <div class="foot"><button class="ghost" id="m-cancel">取消</button><button class="primary" id="m-save">保存</button></div>`;
-  document.getElementById('modal').classList.add('open'); $('m-brand').focus();
-  document.getElementById('m-cancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
+  openLayer('modal',$('m-brand'));
+  document.getElementById('m-cancel').onclick = ()=> closeLayer('modal');
   document.getElementById('m-save').onclick = async ()=>{
     const body = {
       name: document.getElementById('m-name').value.trim(),
+      effective_at: $('m-effective').value || null,
       brand: document.getElementById('m-brand').value.trim(),
       price_cny: Number(document.getElementById('m-price').value),
       range_km: Number(document.getElementById('m-range').value),
@@ -429,9 +485,10 @@ function openForm(v){
     if(!body.name || !body.brand || !body.price_cny || !body.range_km){ alert('请填写品牌、名称、价格、续航'); return; }
     const url = v ? '/api/vehicles/'+encodeURIComponent(v.slug) : '/api/vehicles';
     await j(url, {method: v?'PUT':'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
-    document.getElementById('modal').classList.remove('open');
-    document.getElementById('drawer').classList.remove('open');
+    closeLayer('modal');
+    closeLayer('drawer');
     await load();
+    (v?Array.from(document.querySelectorAll('[data-detail]')).find(b=>b.dataset.detail===v.slug):$('btn-add'))?.focus();
   };
 }
 
@@ -445,15 +502,15 @@ function openRules(){
         <label class="full">续航变化告警<select id="r-r"><option value="1" ${r.range_change_alert?'selected':''}>开启</option><option value="0" ${!r.range_change_alert?'selected':''}>关闭</option></select></label>
       </div>
       <div class="foot"><button class="ghost" id="r-cancel">取消</button><button class="primary" id="r-save">保存</button></div>`;
-    document.getElementById('modal').classList.add('open'); $('r-p').focus();
-    document.getElementById('r-cancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
+    openLayer('modal',$('r-p'));
+    document.getElementById('r-cancel').onclick = ()=> closeLayer('modal');
     document.getElementById('r-save').onclick = async ()=>{
       await j('/api/settings/alert-rules', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
         price_threshold_pct: Number(document.getElementById('r-p').value),
         high_severity_pct: Number(document.getElementById('r-h').value),
         range_change_alert: document.getElementById('r-r').value === '1',
       })});
-      document.getElementById('modal').classList.remove('open');
+      closeLayer('modal');
     };
   });
 }
@@ -470,28 +527,58 @@ document.getElementById('btn-scan').onclick = async ()=>{
 $('daily').onclick=async()=>{await j('/api/reports/scan',{method:'POST'});await renderReport();notice('今日日报已保存')};
 $('readAll').onclick=async()=>{
   const result=await j('/api/alerts/read-all',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({through_id:state.through})});
-  await renderMorning(); await renderAlerts(); notice(`已标记 ${result.updated} 条预警`);
+  await renderMorning(); await renderAlerts(); await renderFeed(); notice(`已标记 ${result.updated} 条预警`);
 };
 $('reset').onclick=()=>{filterIds.forEach(id=>$(id).value=id==='f-sort'?'price_asc':'');$('btn-filter').click()};
 $('retry').onclick=load;
-document.addEventListener('keydown',e=>{
-  if(e.key==='Enter' && filterIds.includes(e.target.id))$('btn-filter').click();
-  if(e.key==='Escape'){
-    const modal=$('modal');
-    if(modal.classList.contains('open'))modal.classList.remove('open');
-    else $('drawer').classList.remove('open');
+const layers=[];
+function syncLayers(){
+  const top=layers.at(-1)?.node;
+  for(const node of document.querySelectorAll('header,main,#drawer,#modal')){
+    node.inert=top?node!==top:(node.id==='drawer'||node.id==='modal');
   }
+}
+function openLayer(id,first){
+  const node=$(id), opener=document.activeElement;
+  layers.push({node,opener});
+  node.classList.add('open');
+  node.setAttribute('aria-label',node.querySelector('h3')?.textContent||'车型详情');
+  syncLayers();first.focus();
+}
+function closeLayer(id){
+  const layer=layers.at(-1);
+  if(layer?.node.id!==id)return;
+  layers.pop();layer.node.classList.remove('open');syncLayers();
+  (layer.opener?.isConnected?layer.opener:$('btn-add')).focus();
+}
+document.addEventListener('keydown',e=>{
+  const layer=layers.at(-1);
+  if(!layer){
+    if(e.key==='Enter' && filterIds.includes(e.target.id))$('btn-filter').click();
+    return;
+  }
+  if(e.key==='Escape'){
+    e.preventDefault();closeLayer(layer.node.id);return;
+  }
+  if(e.key!=='Tab')return;
+  const controls=Array.from(layer.node.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href]')).filter(el=>el.getClientRects().length);
+  const first=controls[0],last=controls.at(-1);
+  if(e.shiftKey && document.activeElement===first){e.preventDefault();last.focus()}
+  if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus()}
 });
+syncLayers();
+for(const button of document.querySelectorAll('header button,#daily,#btn-filter,#readAll,#csv,#reset,#retry'))button.setAttribute('aria-label',button.textContent.trim());
+for(const tab of document.querySelectorAll('.tabs button')){tab.setAttribute('aria-label','切换趋势：'+tab.textContent);tab.setAttribute('aria-pressed',tab.classList.contains('on'))}
 for(const [id,label] of Object.entries({'f-q':'搜索车型、品牌、亮点或来源','f-energy':'能源','f-min':'最低价（万）','f-max':'最高价（万）','f-sort':'车型排序','a-status':'预警状态','a-type':'预警类型','a-level':'预警级别'}))$(id).setAttribute('aria-label',label);
 document.getElementById('a-status').onchange = renderAlerts;
 document.getElementById('a-type').onchange = renderAlerts;
 document.getElementById('a-level').onchange = renderAlerts;
 document.querySelectorAll('#trend-days .tab').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('#trend-days .tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+  document.querySelectorAll('#trend-days .tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')}); t.classList.add('on');t.setAttribute('aria-pressed','true');
   state.trendDays = Number(t.dataset.v); renderTrends();
 });
 document.querySelectorAll('#trend-metric .tab').forEach(t=>t.onclick=()=>{
-  document.querySelectorAll('#trend-metric .tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+  document.querySelectorAll('#trend-metric .tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')}); t.classList.add('on');t.setAttribute('aria-pressed','true');
   state.trendMetric = t.dataset.v; renderTrends();
 });
 

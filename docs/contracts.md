@@ -60,3 +60,17 @@ DailyReport { report_date, summary, created_at }
 快照历史新增可空 origin。fixture=1 为样例，manual 为手工录入，page_price 为网页提价且续航沿用已有值，其余历史记录保留原有标记，可信度待核。
 独立生成日报始终重新计算在跟车型和累计预警。扫描忽略已下架车型及最新样例快照。
 矩阵 CSV 由浏览器导出，使用当前列顺序与差异筛选，缺失值留空。
+
+## v1.3 采集与站内提醒
+
+| 方法与路径 | 契约 |
+|---|---|
+| GET `/api/collect/runs?limit=30` | 返回 list 与 health。limit 1–200。每行含批次、车型、在线标志、起止时间、耗时、状态、错误和字段证据。health 覆盖所有在跟车型。未有成功记录和超过 48 小时均标记 stale。 |
+| POST `/api/collect/{slug}/retry` | 同步发起单车采集并返回结果。未知来源或下架返回 404。已执行的采集以 success、failed 或 skipped 表示业务结果。 |
+| GET / PUT `/api/subscription` | 本机共享一份设置。vehicles 是关注的 slug 数组，空数组不命中。min_severity 为 medium/high，frequency 为 immediate/daily，webhook_url 可空。非法配置返回 422。 |
+| GET `/api/subscription/feed?limit=30` | 按车型与最低级别筛选，排除忽略和下架。即时返回预警明细；每日返回按发现日、车型统计的最近七个完整自然日摘要，当天发现的预警次日可见。 |
+| POST `/api/snapshots` | 可选 ISO effective_at；带时区输入换算北京时间，无时区按本地业务时间。默认 captured_at。 |
+| GET `/api/vehicles/{slug}/history` | 新增 effective_at、evidence。parsed 表示该字段有来源 URL、采集时间、解析器、版本和值；carried 表示沿用上次值。历史缺证据返回空对象。 |
+
+晨榜及周报按生效日归集。旧预警取 created_at，旧快照取原有 captured_at。
+Webhook 仅保存 HTTP(S) 地址。本版本无发送逻辑。未来可在预警提交后由独立投递任务消费订阅命中项，以预警 ID 或摘要日期作为幂等键，记录投递结果并按失败原因重试。
