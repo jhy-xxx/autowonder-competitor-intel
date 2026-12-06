@@ -5,148 +5,245 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>汽车竞品情报 · 每日工作台 v1.3</title>
 <style>
-  :root{--bg:#0b1220;--panel:#121b2e;--line:#22314d;--text:#e6edf7;--muted:#8ea3c4;--acc:#3da9fc;--good:#2ecc71;--warn:#f5a623;--bad:#ff5c5c}
+  :root{--bg:#0b1220;--bg2:#0d1730;--panel:#121b2e;--panel2:#0f1a2e;--line:#283a57;--line-soft:#1d2b43;--text:#e8eef8;--muted:#9db0cc;--acc:#4cb0ff;--good:#35d07f;--warn:#f5a623;--bad:#ff6b6b;--focus:#ffd374;--radius:14px;--maxw:1360px;--shadow:0 1px 0 rgba(255,255,255,.03),0 10px 28px rgba(0,0,0,.18)}
   *{box-sizing:border-box}
-  body{margin:0;background:linear-gradient(180deg,#0b1220,#0d1730 60%,#0b1220);color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-  header{padding:22px 28px 10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-  h1{font-size:20px;margin:0;letter-spacing:.5px}
-  h1 span{color:var(--acc)}
-  .sub{color:var(--muted);font-size:12px;margin-top:4px}
-  .actions{display:flex;gap:10px;flex-wrap:wrap}
-  button{background:#173052;color:#cfe6ff;border:1px solid #2c4a74;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px}
-  button:hover{background:#1d3b63}
-  button.primary{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+  html{background:var(--bg);scroll-behavior:smooth}
+  body{margin:0;background:linear-gradient(180deg,var(--bg),var(--bg2) 55%,var(--bg));color:var(--text);font:15px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+  ::selection{background:#1e4f7d;color:#fff}
+  *{scrollbar-width:thin;scrollbar-color:#34496b transparent}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#34496b;border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  .skip-link{position:fixed;left:12px;top:-60px;z-index:100;background:var(--acc);color:#04121f;padding:10px 16px;border-radius:8px;font-weight:600;transition:top .15s}
+  .skip-link:focus{top:12px}
+  header{max-width:var(--maxw);margin:0 auto;padding:24px 32px 16px;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--line-soft)}
+  h1{font-size:22px;margin:0;letter-spacing:.3px;line-height:1.3}
+  h1 span{color:var(--acc);font-weight:600}
+  .sub{color:var(--muted);font-size:13px;margin:5px 0 0}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;background:#173052;color:#d6eaff;border:1px solid #2f4d77;border-radius:9px;padding:9px 15px;cursor:pointer;font-size:14px;transition:background .15s,border-color .15s,transform .05s}
+  button:hover{background:#1e3b63;border-color:#3c5f8d}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+  button.primary:hover{background:#6cc0ff;border-color:#6cc0ff}
   button.ghost{background:transparent;border-color:var(--line);color:var(--muted)}
-  button.small{padding:4px 10px;font-size:12px}
-  main{padding:8px 28px 40px;display:grid;gap:18px}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-  .kpi .label{color:var(--muted);font-size:12px}
-  .kpi .value{font-size:26px;font-weight:700;margin-top:6px}
-  .kpi .value small{font-size:12px;color:var(--muted);font-weight:400}
-  section h2{font-size:15px;margin:0 0 12px;color:#cfe0f7;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-  .filters input,.filters select{background:#0f1a2e;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font-size:13px}
-  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .chip{border:1px solid var(--line);background:#0f1a2e;border-radius:999px;padding:6px 12px;cursor:pointer;color:var(--muted);user-select:none}
-  .chip.on{border-color:var(--acc);color:var(--acc);background:#0e2238}
+  button.ghost:hover{color:var(--text);border-color:#3c5f8d}
+  button.small{padding:5px 11px;font-size:13px;border-radius:8px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  main{max-width:var(--maxw);margin:0 auto;padding:22px 32px 60px;display:grid;gap:20px}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .kpis .kpi{background:none;border:0;border-radius:0;box-shadow:none;padding:16px 22px;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .kpis .kpi+.kpi{border-left:1px solid var(--line-soft)}
+  .kpi .label{color:var(--muted);font-size:13px}
+  .kpi .value{font-size:27px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+  .kpi .value small{font-size:13px;color:var(--muted);font-weight:500}
+  .kpi .note{color:var(--muted);font-size:12.5px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;min-width:0;box-shadow:var(--shadow)}
+  .card.primary-card{border-color:#31507a;background:linear-gradient(180deg,#141f35,#111a2c)}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  section h2{font-size:16px;margin:0 0 14px;color:#dbe7fa;display:flex;align-items:center;gap:10px;flex-wrap:wrap;line-height:1.4}
+  .card-head h2{margin:0}
+  .hint{color:var(--muted);font-size:13px;margin:-4px 0 12px}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+  .filters input,.filters select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px 11px;font-family:inherit;font-size:13.5px;min-height:38px}
+  .filters input:focus,.filters select:focus{outline:none;border-color:var(--acc)}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:7px 14px;cursor:pointer;color:var(--muted);user-select:none;font-size:14px;transition:color .15s,border-color .15s,background .15s}
+  .chip:hover{color:var(--text);border-color:#3c5f8d}
+  .chip.on{border-color:var(--acc);color:var(--acc);background:#0e2439;font-weight:600}
   table{width:100%;border-collapse:collapse}
-  th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;font-size:13px;vertical-align:top}
+  th,td{border-bottom:1px solid var(--line-soft);padding:11px 14px;text-align:left;font-size:14px;vertical-align:top}
   th{color:var(--muted);font-weight:500;background:#101a2c}
-  td.best{color:var(--good);font-weight:600}
-  .grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}
-  @media(max-width:960px){.grid2{grid-template-columns:1fr}}
-  .alert{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line)}
-  .alert .body{flex:1}
-  .tag{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid}
-  .tag.high{color:var(--bad);border-color:#6b2b2b;background:#2a1111}
-  .tag.medium{color:var(--warn);border-color:#5c4416;background:#2a2010}
-  .tag.new{color:var(--acc);border-color:#1c4a70;background:#0d2236}
-  .tag.read{color:var(--muted);border-color:var(--line);background:#101a2c}
-  .tag.ignored{color:#6b7a93;border-color:#2a3648;background:#0d1420}
-  .empty{color:var(--muted);padding:16px 0}
-  .muted{color:var(--muted);font-size:12px}
-  svg.trend{width:100%;height:250px}
-  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
-  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px}
-  .tabs{display:flex;gap:6px}
-  .tabs .tab{border:1px solid var(--line);background:#0f1a2e;border-radius:8px;padding:4px 10px;font-size:12px;color:var(--muted);cursor:pointer}
-  .tabs .tab.on{border-color:var(--acc);color:var(--acc)}
-  a{color:var(--acc);text-decoration:none}
-  .drawer{position:fixed;top:0;right:0;height:100%;width:min(520px,92vw);background:#0f1728;border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .25s;padding:22px;overflow:auto;z-index:40}
+  td.best{color:#5ee39a;font-weight:700}
+  .best-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#0f3223;border:1px solid #1f5c3d;color:#7fe8ad;font-size:11.5px;font-weight:600;vertical-align:middle}
+  .src{display:inline-block;max-width:18ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+  .mini{font-size:13.5px}
+  .mini th,.mini td{padding:9px 10px;font-size:13.5px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:20px}
+  .alert-list{list-style:none;margin:0;padding:0}
+  .alert{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+  .alert:last-child{border-bottom:0}
+  .alert .body{flex:1;min-width:0}
+  .alert p{margin:0 0 4px}
+  .tag{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid;white-space:nowrap}
+  .tag.high{color:#ff8a8a;border-color:#7a3030;background:#2c1212}
+  .tag.medium{color:#ffc873;border-color:#6b4f1c;background:#2e2412}
+  .tag.new{color:#7cc6ff;border-color:#23557d;background:#0e2740}
+  .tag.read{color:#b3c4dc;border-color:#324762;background:#101a2c}
+  .tag.ignored{color:#9aabc4;border-color:#33455f;background:#111a2a}
+  .empty{color:var(--muted);padding:14px 0;font-size:14px}
+  .muted{color:var(--muted);font-size:13px}
+  svg.trend{width:100%;height:260px;display:block}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+  .tabs{display:inline-flex;gap:6px;flex-wrap:wrap}
+  .tabs .tab{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:5px 11px;font-size:13px;color:var(--muted);cursor:pointer;font-family:inherit}
+  .tabs .tab:hover{color:var(--text)}
+  .tabs .tab.on{border-color:var(--acc);color:var(--acc);background:#0e2439}
+  a{color:var(--acc);text-decoration:none;text-underline-offset:2px}
+  a:hover{text-decoration:underline}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(560px,94vw);background:#0f1728;border-left:1px solid var(--line);box-shadow:-24px 0 70px rgba(0,0,0,.5);transform:translateX(105%);transition:transform .25s ease;padding:24px;overflow:auto;z-index:40}
   .drawer.open{transform:translateX(0)}
-  .drawer h3{margin:0 0 4px;font-size:18px}
-  .kv{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;margin:12px 0}
+  .drawer h3{margin:0 0 4px;font-size:19px;line-height:1.35}
+  .drawer h4{font-size:15px;margin:20px 0 8px}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:9px;font-size:14px;margin:14px 0}
   .kv .k{color:var(--muted)}
-  .hist{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:12px}
-  .modal{position:fixed;inset:0;background:rgba(3,8,18,.72);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .hist{border:1px solid var(--line-soft);border-radius:10px;padding:10px 12px;margin-bottom:9px;font-size:13px}
+  .modal{position:fixed;inset:0;background:rgba(3,8,18,.75);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
   .modal.open{display:flex}
-  .modal .box{background:#101a2c;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,94vw);max-height:90vh;overflow:auto}
-  .form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-  .form input,.form select,.form textarea{background:#0d1526;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;width:100%}
+  .modal .box{background:#101a2c;border:1px solid var(--line);border-radius:var(--radius);padding:24px;width:min(620px,95vw);max-height:90vh;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+  .modal h3{margin:0 0 14px;font-size:18px}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .form label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+  .form input,.form select,.form textarea{background:#0d1526;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;font-family:inherit;font-size:14px;width:100%}
   .form .full{grid-column:1/-1}
-  .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-
-  main,.grid2{grid-template-columns:minmax(0,1fr)} .card,.grid2>*{min-width:0}
-  @media(min-width:800px){.grid2{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}}
-  @media(max-width:600px){header,main{padding-left:12px;padding-right:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .kpi .value{font-size:19px}.card{padding:12px}.form{grid-template-columns:1fr}.tabs{flex-wrap:wrap}}
-  :focus-visible{outline:3px solid #ffd374;outline-offset:2px}
-  .tag.ignored,input::placeholder{color:#a9b8cf} .tag.medium{color:#ffc26e}
-  .pair{display:inline-flex;align-items:center;gap:2px}.pair button{min-height:32px}
-  .matrix{overflow:auto}.matrix th,.matrix td{min-width:7rem}
-  .kv,.hist,.alert,#changes{overflow-wrap:anywhere}.drawer:not(.open){visibility:hidden}
-  #notice{position:sticky;top:0;z-index:60;padding:8px 16px;background:#253953;color:white}
-  #changes{padding-left:1.4rem} #changes li{padding:.2rem}
-  .delta{color:#ffd374}.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+  .foot{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  .toolbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:10px 0}
+  .toolbar label{display:inline-flex;align-items:center;gap:7px}
+  .matrix{overflow:auto;border:1px solid var(--line-soft);border-radius:10px}
+  .matrix th,.matrix td{min-width:8.5rem}
+  .pair{display:inline-flex;align-items:center;gap:6px}
+  .pair button{min-height:36px}
+  .kv,.hist,.alert,#changes{overflow-wrap:anywhere}
+  .drawer:not(.open){visibility:hidden}
+  #notice{position:sticky;top:0;z-index:60;padding:10px 18px;background:#27405f;color:#fff;font-size:14px}
+  #notice span{margin-right:10px}
+  #changes{padding-left:1.3rem;margin:0}
+  #changes li{padding:4px 0;font-size:15px}
+  .delta{color:#ffd374}
+  .health summary{cursor:pointer;font-size:15px;color:#dbe7fa;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .health[open] summary{margin-bottom:14px}
+  .health .sub-details{margin-top:12px;border-top:1px solid var(--line-soft);padding-top:10px}
+  .health .sub-details summary{color:var(--muted);font-size:13.5px}
+  .skeleton{display:inline-block;width:10ch;height:1em;border-radius:6px;background:linear-gradient(90deg,#1a2842,#23375a,#1a2842);background-size:200% 100%;animation:sk 1.3s linear infinite;vertical-align:-2px;margin-right:8px}
+  @keyframes sk{to{background-position:-200% 0}}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  input::placeholder{color:#a3b4cd}
+  @media(max-width:960px){.grid2{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:900px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .kpis .kpi:nth-child(3){border-left:0}
+    .kpis .kpi:nth-child(n+3){border-top:1px solid var(--line-soft)}
+  }
+  @media(max-width:640px){
+    header,main{padding-left:14px;padding-right:14px}
+    header{padding-top:18px}
+    h1{font-size:20px}
+    .actions{width:100%}
+    .actions button{flex:1 1 auto}
+    .card{padding:16px}
+    .kpi .value{font-size:22px}
+    .filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .filters #f-q{grid-column:1/-1}
+    .filters input,.filters select{width:100%;min-width:0}
+    .filters #btn-filter,.filters #reset{width:100%}
+    .form{grid-template-columns:1fr}
+    .matrix th:first-child,.matrix td:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}
+    .matrix thead th:first-child{background:#101a2c}
+    .matrix th,.matrix td{min-width:9.5rem}
+    button,.chip,.tabs .tab{min-height:44px}
+    button.small{min-height:40px}
+    .pair{width:100%;justify-content:space-between}
+    .pair .chip{flex:1}
+    .pair button{min-height:44px}
+    .kv{grid-template-columns:96px 1fr}
+    .alert{flex-wrap:wrap}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div id="notice" role="status" hidden><span></span> <button id="retry" hidden>重新加载</button></div>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div id="notice" role="status" hidden><span></span> <button type="button" id="retry" hidden>重新加载</button></div>
 <header>
   <div>
     <h1>汽车竞品情报 <span>· 每日工作台</span></h1>
-    <div class="sub">指导价与 CLTC 纯电续航跟踪</div>
+    <p class="sub">指导价与 CLTC 纯电续航跟踪</p>
   </div>
-  <div class="actions">
-    <button id="btn-add" class="ghost">+ 新增车型</button>
-    <button id="btn-rules" class="ghost">预警规则</button>
-    <button id="btn-refresh">刷新数据</button>
-    <button id="btn-scan" class="primary">扫描预警</button>
+  <div class="actions" role="group" aria-label="页面操作">
+    <button type="button" id="btn-scan" class="primary">扫描预警</button>
+    <button type="button" id="btn-refresh">刷新数据</button>
+    <button type="button" id="btn-rules" class="ghost">预警规则</button>
+    <button type="button" id="btn-add" class="ghost">+ 新增车型</button>
   </div>
 </header>
-<main>
-  <section class="card"><h2>今日指导价变动 <small id="asOf" class="muted"></small></h2>
-    <div class="muted">按价格生效日归集，以绝对变幅排序，最多展示五条。</div><div id="morning">正在读取今日动态…</div></section>
-  <section class="card"><h2>我的订阅</h2><div id="feed" aria-live="polite"></div>
-    <details><summary>设置订阅</summary><form id="subForm"><fieldset><legend>关注车型</legend><div id="subCars"></div></fieldset>
-    <div class="toolbar"><label>最低级别 <select id="severity"><option value="medium">中及以上</option><option value="high">仅高</option></select></label>
-    <label>提醒频率 <select id="frequency"><option value="immediate">即时明细</option><option value="daily">每日摘要（次日可见）</option></select></label></div>
-    <label>Webhook 地址（预留，仅保存） <input type="url" id="webhook"></label> <button>保存订阅</button></form></details></section>
-  <section class="card"><h2>数据健康</h2><p id="failures"></p><div id="health"></div><details><summary>最近采集记录</summary><div id="runLog"></div></details></section>
-  <div class="kpis" id="kpis"></div>
-
-  <section class="card">
-    <h2>车型对比 <span class="muted" id="selHint">选 2–5 款</span></h2>
-    <div class="filters">
-      <input id="f-q" placeholder="车型、品牌、亮点或来源" style="width:180px"/>
-      <select id="f-energy"><option value="">全部能源</option><option value="BEV">纯电</option><option value="EREV">增程</option></select>
-      <input id="f-min" type="number" placeholder="最低价(万)" style="width:110px"/>
-      <input id="f-max" type="number" placeholder="最高价(万)" style="width:110px"/>
-      <select id="f-sort"><option value="price_asc">价格升序</option><option value="price_desc">价格降序</option><option value="range_desc">续航降序</option><option value="name">品牌/名称</option></select>
-      <button class="small" id="btn-filter">应用</button><button id="reset">清除筛选</button>
-    </div>
-    <div class="chips" id="chips"></div>
-    <div class="toolbar"><label><input type="checkbox" id="diff"/> 只看差异</label><button id="csv">导出当前矩阵 CSV</button></div>
-    <div class="matrix" tabindex="0" aria-label="车型对标矩阵，可横向滚动"><table id="compare"></table></div>
-  </section>
+<main id="main">
+  <div class="kpis" id="kpis" role="group" aria-label="今日概览"></div>
 
   <div class="grid2">
-    <section class="card">
-      <h2>趋势
-        <span class="tabs" id="trend-days"><button class="tab on" data-v="7">7 天</button><button class="tab" data-v="30">30 天</button><button class="tab" data-v="90">90 天</button></span>
-        <span class="tabs" id="trend-metric"><button class="tab on" data-v="price">价格</button><button class="tab" data-v="range">续航</button></span>
-      </h2>
-      <svg role="img" aria-label="已选车型的价格或续航趋势" aria-describedby="legend" id="trend" class="trend" viewBox="0 0 820 250" preserveAspectRatio="none"></svg>
-      <div class="legend" id="legend"></div>
+    <section class="card" aria-labelledby="h-briefing">
+      <div class="card-head"><h2 id="h-briefing">今日指导价变动 <span class="muted" id="asOf"></span></h2></div>
+      <p class="hint">按价格生效日归集，以绝对变幅排序，最多展示五条。</p>
+      <div id="morning" aria-busy="true"><span class="skeleton" aria-hidden="true"></span>正在读取今日动态…</div>
     </section>
-    <section class="card">
-      <h2>预警中心 <span class="muted" id="alertCount"></span><button class="small" id="readAll" disabled>全部标为已读</button></h2>
+    <section class="card" aria-labelledby="h-alerts">
+      <div class="card-head">
+        <h2 id="h-alerts">预警中心 <span class="muted" id="alertCount"></span></h2>
+        <button type="button" class="small" id="readAll" disabled>全部标为已读</button>
+      </div>
       <div class="filters">
         <select id="a-status"><option value="">全部状态</option><option value="new">未读</option><option value="read">已读</option><option value="ignored">已忽略</option></select>
         <select id="a-type"><option value="">全部类型</option><option value="price">价格</option><option value="range">续航</option></select>
         <select id="a-level"><option value="">全部级别</option><option value="high">高</option><option value="medium">中</option></select>
       </div>
-      <div id="alerts"></div>
+      <div id="alerts" aria-live="polite"></div>
     </section>
   </div>
 
-  <section class="card">
-    <h2>竞品简报 <button id="daily">生成今日日报</button><a href="/api/reports/weekly" target="_blank" rel="noopener">打开七日周报</a><a class="small muted" id="export" href="/api/reports/export.csv" style="margin-left:auto">导出日报 CSV</a></h2>
-    <div id="report" class="empty">加载中…</div>
+  <section class="card primary-card" aria-labelledby="h-compare">
+    <div class="card-head"><h2 id="h-compare">车型对比 <span class="muted" id="selHint">选 2–5 款</span></h2></div>
+    <div class="filters">
+      <input id="f-q" placeholder="车型、品牌、亮点或来源"/>
+      <select id="f-energy"><option value="">全部能源</option><option value="BEV">纯电</option><option value="EREV">增程</option></select>
+      <input id="f-min" type="number" inputmode="numeric" placeholder="最低价(万)"/>
+      <input id="f-max" type="number" inputmode="numeric" placeholder="最高价(万)"/>
+      <select id="f-sort"><option value="price_asc">价格升序</option><option value="price_desc">价格降序</option><option value="range_desc">续航降序</option><option value="name">品牌/名称</option></select>
+      <button type="button" class="small" id="btn-filter">应用</button><button type="button" id="reset">清除筛选</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="toolbar"><label><input type="checkbox" id="diff"/> 只看差异</label><button type="button" id="csv">导出当前矩阵 CSV</button></div>
+    <div class="matrix" tabindex="0" aria-label="车型对标矩阵，可横向滚动"><table id="compare"></table></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-trend">
+      <div class="card-head">
+        <h2 id="h-trend">趋势</h2>
+        <div class="tabs" id="trend-days" role="group" aria-label="时间范围"><button type="button" class="tab on" data-v="7" aria-pressed="true">7 天</button><button type="button" class="tab" data-v="30" aria-pressed="false">30 天</button><button type="button" class="tab" data-v="90" aria-pressed="false">90 天</button></div>
+        <div class="tabs" id="trend-metric" role="group" aria-label="指标"><button type="button" class="tab on" data-v="price" aria-pressed="true">价格</button><button type="button" class="tab" data-v="range" aria-pressed="false">续航</button></div>
+      </div>
+      <svg role="img" aria-label="已选车型的价格或续航趋势" aria-describedby="legend" id="trend" class="trend" viewBox="0 0 820 250" preserveAspectRatio="none"></svg>
+      <div class="legend" id="legend"></div>
+    </section>
+    <section class="card" aria-labelledby="h-sub">
+      <h2 id="h-sub">我的订阅</h2>
+      <div id="feed" aria-live="polite"></div>
+      <details><summary>设置订阅</summary><form id="subForm"><fieldset><legend>关注车型</legend><div id="subCars"></div></fieldset>
+      <div class="toolbar"><label>最低级别 <select id="severity"><option value="medium">中及以上</option><option value="high">仅高</option></select></label>
+      <label>提醒频率 <select id="frequency"><option value="immediate">即时明细</option><option value="daily">每日摘要（次日可见）</option></select></label></div>
+      <label>Webhook 地址（预留，仅保存） <input type="url" id="webhook"></label> <button type="submit">保存订阅</button></form></details>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-report">
+    <div class="card-head">
+      <h2 id="h-report">竞品简报</h2>
+      <div class="actions">
+        <button type="button" id="daily">生成今日日报</button>
+        <a href="/api/reports/weekly" target="_blank" rel="noopener">打开七日周报</a>
+        <a id="export" href="/api/reports/export.csv" class="muted">导出日报 CSV</a>
+      </div>
+    </div>
+    <div id="report" class="empty" aria-busy="true"><span class="skeleton" aria-hidden="true"></span>加载中…</div>
     <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">历史简报</summary><div id="reportHistory" style="margin-top:8px"></div></details>
   </section>
+
+  <details class="card health" id="healthCard">
+    <summary><span>数据健康</span> <span id="failures" class="muted"></span></summary>
+    <div id="health"></div>
+    <details class="sub-details"><summary>最近采集记录</summary><div id="runLog" style="margin-top:8px"></div></details>
+  </details>
 </main>
 
 <div class="drawer" id="drawer" role="dialog" aria-modal="true"></div>
@@ -157,10 +254,17 @@ const state = { all: [], vehicles: [], selected: new Set(), colors: {}, trendDay
 const PALETTE = ["#3da9fc","#2ecc71","#f5a623","#b57bff","#ff5c5c"];
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+function hostOf(url){try{return new URL(url).hostname.replace(/^www\./,'')}catch{return url}}
+function fmtTime(value){
+  if(!value) return '—';
+  const s=String(value).replace(' ','T');
+  const m=s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return m?`${m[2]}-${m[3]} ${m[4]}:${m[5]}`:String(value);
+}
 function sourceLink(url){
   if(!url) return '未提供来源';
   if(!/^https?:\/\//i.test(url)) return esc(url);
-  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(hostOf(url))}</a>`;
 }
 function notice(message, retry=false){
   $('notice').hidden=!message;
@@ -189,8 +293,8 @@ async function renderFeed(){
   const data=await j('/api/subscription/feed');
   $('feed').innerHTML=data.list.map(item=>data.frequency==='daily'?
     `<div class="hist">${esc(item.day)} · ${esc(item.name)} · ${item.count} 条提醒</div>`:
-    `<div class="hist">${esc(item.created_at)} · ${esc(item.name)} · ${esc(item.message)}</div>`
-  ).join('')||(data.frequency==='daily'?'最近七个完整自然日没有命中提醒。':'尚无命中提醒。');
+    `<div class="hist"><span class="muted">${fmtTime(item.created_at)}</span> · ${esc(item.name)} · ${esc(item.message)}</div>`
+  ).join('')||`<p class="empty">${data.frequency==='daily'?'最近七个完整自然日没有命中提醒。':'尚无命中提醒。展开下方“设置订阅”选择关注车型后，命中的预警会显示在这里。'}</p>`;
 }
 setInterval(()=>{if(!document.hidden)renderFeed().catch(()=>{})},60000);
 async function renderSubscription(){
@@ -198,6 +302,7 @@ async function renderSubscription(){
   $('subCars').innerHTML=state.all.map(v=>`<label><input type="checkbox" value="${esc(v.slug)}" ${spec.vehicles.includes(v.slug)?'checked':''}> ${esc(v.name)}</label>`).join(' ');
   $('severity').value=spec.min_severity;$('frequency').value=spec.frequency;$('webhook').value=spec.webhook_url||'';
   await renderFeed();
+  if(!spec.vehicles.length)$('feed').innerHTML='<p class="empty">尚未选择关注车型。展开下方“设置订阅”勾选车型后，这里会显示命中的提醒。</p>';
 }
 $('subForm').onsubmit=async e=>{
   e.preventDefault();
@@ -211,16 +316,21 @@ $('subForm').onsubmit=async e=>{
 const runLabels={success:'成功',failed:'失败',skipped:'跳过',running:'进行中'};
 async function renderHealth(){
   const {health,list}=await j('/api/collect/runs');
-  const failures=health.filter(v=>v.latest?.status==='failed');
-  $('failures').textContent=failures.length?'最近一次采集失败：'+failures.map(v=>v.name).join('、'):'当前没有最近一次采集失败的车型';
-  $('health').innerHTML=health.map(v=>{
+  const failed=health.filter(v=>v.latest?.status==='failed');
+  const stale=health.filter(v=>v.latest?.status!=='failed'&&v.last_success&&v.stale);
+  const never=health.filter(v=>!v.last_success&&v.latest?.status!=='failed');
+  const parts=[];
+  if(failed.length)parts.push('失败 '+failed.length+' 款');
+  if(stale.length)parts.push('超 48 小时 '+stale.length+' 款');
+  if(never.length)parts.push('从未成功 '+never.length+' 款');
+  $('failures').textContent=health.length?(parts.length?parts.join(' · '):health.length+' 款均正常'):'尚无跟踪车型';
+  $('health').innerHTML=health.length?`<table class="mini"><caption class="sr-only">各车型采集状态</caption><thead><tr><th scope="col">车型</th><th scope="col">最近任务</th><th scope="col">最近成功</th><th scope="col">操作</th></tr></thead><tbody>`+health.map(v=>{
     const r=v.latest;
-    const freshness=v.last_success?(v.stale?'超过 48 小时':'最近成功')+' · '+v.last_success:'尚无成功采集';
-    return `<div class="hist"><b>${esc(v.name)}</b> · ${r?runLabels[r.status]:'未运行'} <span class="${v.stale?'delta':'muted'}">${esc(freshness)}</span>
-      ${v.configured?`<button class="small" data-retry="${esc(v.slug)}" aria-label="重新采集${esc(v.name)}">单车重试</button>`:'未绑定来源'}
-      ${r?.error?`<div>${esc(r.error)}</div>`:''}</div>`;
-  }).join('')||'尚无跟踪车型';
-  $('runLog').innerHTML=list.map(r=>`<div class="hist">${esc(r.started_at)} · ${esc(r.slug)} · ${runLabels[r.status]} · ${r.elapsed_ms??'—'} ms ${esc(r.error)}</div>`).join('')||'尚无采集记录';
+    const state=r?(runLabels[r.status]||r.status):'从未运行';
+    const freshness=v.last_success?(v.stale?'超过 48 小时':'最近成功')+' · '+fmtTime(v.last_success):'尚无成功采集';
+    return `<tr><th scope="row">${esc(v.name)}</th><td>${esc(state)}${r?.error?`<div class="muted">${esc(r.error)}</div>`:''}</td><td class="${v.stale?'delta':'muted'}">${esc(freshness)}</td><td>${v.configured?`<button type="button" class="small" data-retry="${esc(v.slug)}" aria-label="重新采集${esc(v.name)}">单车重试</button>`:'<span class="muted">未绑定来源</span>'}</td></tr>`;
+  }).join('')+'</tbody></table>':'<p class="empty">尚无跟踪车型</p>';
+  $('runLog').innerHTML=list.map(r=>`<div class="hist">${fmtTime(r.started_at)} · ${esc(r.slug)} · ${runLabels[r.status]} · ${r.elapsed_ms??'—'} ms ${esc(r.error||'')}</div>`).join('')||'尚无采集记录';
 }
 $('health').onclick=async e=>{
   const btn=e.target.closest('[data-retry]');if(!btn)return;
@@ -236,7 +346,8 @@ async function renderMorning(){
   state.alertNew=data.unread; state.through=data.through_id;
   $('readAll').disabled=!data.unread;
   $('asOf').textContent=data.day;
-  $('morning').innerHTML=data.changes.length?`<ol id="changes">${data.changes.map(x=>`<li><b>${esc(x.vehicle_name)}</b> · ${wan(x.old_value)} → ${wan(x.new_value)} 万元（${x.delta_pct>0?'+':''}${x.delta_pct}%）</li>`).join('')}</ol>`:'<p>今日尚无指导价预警。录入快照后可扫描预警。</p>';
+  $('morning').innerHTML=data.changes.length?`<ol id="changes">${data.changes.map(x=>`<li><b>${esc(x.vehicle_name)}</b> · ${wan(x.old_value)} → ${wan(x.new_value)} 万元（${x.delta_pct>0?'+':''}${x.delta_pct}%）</li>`).join('')}</ol>`:'<p class="empty">今日尚无指导价预警。录入快照后可扫描预警。</p>';
+  $('morning').setAttribute('aria-busy','false');
 }
 async function loadVehicles(){
   const params = new URLSearchParams();
@@ -275,16 +386,16 @@ function renderKpis(){
     ['价格区间', `${wan(Math.min(...prices))}–${wan(Math.max(...prices))} <small>万元</small>`, `均价 ${wan(avg)} 万`],
     ['纯电续航', `${Math.min(...ranges)}–${Math.max(...ranges)} <small>km</small>`, 'CLTC 口径'],
     ['未读预警', `${state.alertNew ?? '—'}`, '可标记已读/忽略']
-  ].map(([l,v,s])=>`<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="muted">${s}</div></div>`).join('');
+  ].map(([l,v,s])=>`<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${s}</div></div>`).join('');
 }
 
 function renderChips(){
   const el = document.getElementById('chips');
   document.getElementById('selHint').textContent = `已选 ${state.selected.size} / 5`;
-  el.innerHTML = state.vehicles.map(v=>`<span class="pair"><button class="chip ${state.selected.has(v.slug)?'on':''}"
+  el.innerHTML = state.vehicles.map(v=>`<span class="pair"><button type="button" class="chip ${state.selected.has(v.slug)?'on':''}"
     aria-pressed="${state.selected.has(v.slug)}" data-slug="${esc(v.slug)}">${esc(v.name)}</button>
-    <button class="small ghost detail-btn" data-detail="${esc(v.slug)}" aria-label="${esc(v.name)}详情">详情</button></span>`).join('')
-    || '<p>没有符合条件的车型。可清除筛选或更换关键词。</p>';
+    <button type="button" class="small ghost detail-btn" data-detail="${esc(v.slug)}" aria-label="${esc(v.name)}详情">详情</button></span>`).join('')
+    || '<p class="empty">没有符合条件的车型。可清除筛选或更换关键词。</p>';
   el.querySelectorAll('.chip').forEach(c=>c.onclick=async()=>{
     const slug=c.dataset.slug;
     if(state.selected.has(slug))state.selected.delete(slug);
@@ -302,7 +413,7 @@ const metrics=[
   ['指导价（万元）',v=>wan(v.price_cny),'min'],['CLTC 纯电续航（km）',v=>v.range_km,'max'],
   ['综合续航（km）',v=>v.range_ext_km,'max'],['能源类型',v=>v.energy_type==='EREV'?'增程':'纯电'],
   ['尺寸（mm）',dimensions],['电池容量（kWh）',v=>v.battery_kwh],['座位',v=>v.seats],
-  ['亮点配置',v=>v.highlights],['更新时间',v=>v.updated_at],['来源',v=>v.source_url]
+  ['亮点配置',v=>v.highlights],['更新时间',v=>fmtTime(v.updated_at)],['来源',v=>v.source_url]
 ];
 function matrix(){
   const list=[...state.selected].map(slug=>state.vehicles.find(v=>v.slug===slug)).filter(Boolean);
@@ -315,12 +426,16 @@ function matrix(){
 function renderCompare(){
   const {list,rows}=matrix();
   $('csv').disabled=list.length<2;
-  if(list.length<2){$('compare').innerHTML='<tr><td>请选择至少两款车型对比。</td></tr>';return}
-  $('compare').innerHTML=`<thead><tr><th>指标</th>${list.map(v=>`<th>${esc(v.brand)}<br>${esc(v.name)}</th>`).join('')}</tr></thead><tbody>`+
+  if(list.length<2){$('compare').innerHTML='<caption class="sr-only">车型对标矩阵</caption><tbody><tr><td>请选择至少两款车型对比。</td></tr></tbody>';return}
+  $('compare').innerHTML=`<caption class="sr-only">已选 ${list.length} 款车型的指标对标，最优值带“最优”标注</caption><thead><tr><th scope="col">指标</th>${list.map(v=>`<th scope="col">${esc(v.brand)}<br>${esc(v.name)}</th>`).join('')}</tr></thead><tbody>`+
     rows.map(({label,values,best,diff})=>{
       const numbers=values.filter(x=>x!=null).map(Number);
       const optimum=best==='min'?Math.min(...numbers):Math.max(...numbers);
-      return `<tr><th>${label}${diff?' <small class="delta">差异</small>':''}</th>${values.map(x=>`<td class="${best&&x!=null&&Number(x)===optimum?'best':''}">${label==='来源'?sourceLink(x):esc(x??'—')}</td>`).join('')}</tr>`;
+      return `<tr><th scope="row">${label}${diff?' <small class="delta">差异</small>':''}</th>${values.map(x=>{
+        const isBest=best&&x!=null&&Number(x)===optimum;
+        const content=label==='来源'?sourceLink(x):esc(x??'—');
+        return `<td class="${isBest?'best':''}">${content}${isBest?'<span class="best-badge">最优</span>':''}</td>`;
+      }).join('')}</tr>`;
     }).join('')+'</tbody>';
 }
 $('diff').onchange=renderCompare;
@@ -341,6 +456,7 @@ $('csv').onclick=()=>{
 async function renderTrends(){
   const svg = document.getElementById('trend');
   const legend = document.getElementById('legend');
+  const nameOf = slug => (state.all.find(v=>v.slug===slug)||state.vehicles.find(v=>v.slug===slug))?.name || slug;
   const slugs = [...state.selected];
   const series = [];
   for(const s of slugs){
@@ -348,37 +464,44 @@ async function renderTrends(){
     series.push({slug:s, points:t.points});
   }
   svg.setAttribute('aria-label',`近 ${state.trendDays} 天${state.trendMetric==='price'?'指导价':'纯电续航'}趋势。`+
-    series.map(s=>{const p=s.points.at(-1);return s.slug+'：'+(p?(p.value+(state.trendMetric==='price'?'元':'公里')):'暂无快照')}).join('；'));
+    series.map(s=>{const p=s.points.at(-1);return nameOf(s.slug)+'：'+(p?(p.value+(state.trendMetric==='price'?'元':'公里')):'暂无快照')}).join('；'));
   const allVals = series.flatMap(x=>x.points.map(p=>p.value));
   if(allVals.length < 2){
-    svg.innerHTML = '<text x="20" y="120" fill="#8ea3c4" font-size="13">当前范围内快照不足，录入第二期采集后显示趋势</text>';
-    legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${esc(s.slug)} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
+    svg.innerHTML = '<text x="20" y="120" fill="#9db0cc" font-size="14">当前范围内快照不足，录入第二期采集后显示趋势</text>';
+    legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${esc(nameOf(s.slug))} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
     return;
   }
-  const W=820,H=250,padL=64,padR=20,padT=20,padB=36;
+  const W=Math.max(320,Math.round(svg.clientWidth)||820),H=250,padL=64,padR=20,padT=20,padB=36;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const minV = Math.min(...allVals), maxV = Math.max(...allVals);
   const span = Math.max(1, maxV-minV);
   const times = series.flatMap(s=>s.points.map(p=>Date.parse(p.captured_at)));
   const tMin = Math.min(...times), tMax = Math.max(...times);
   const xs = p => padL + (tMax===tMin ? (W-padL-padR)/2 : (Date.parse(p.captured_at)-tMin)/(tMax-tMin)*(W-padL-padR));
   const ys = v => H-padB - (v-minV)/span*(H-padT-padB);
+  const fmtDate = ms => {const d=new Date(ms);return `${d.getMonth()+1}-${String(d.getDate()).padStart(2,'0')}`};
   let out = '';
   for(let i=0;i<=4;i++){
     const v = minV + span*i/4, y = ys(v);
     out += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#1b2740"/>`;
-    out += `<text x="6" y="${y+4}" fill="#8ea3c4" font-size="11">${state.trendMetric==='price'?wan(v):Math.round(v)}</text>`;
+    out += `<text x="6" y="${y+4}" fill="#9db0cc" font-size="12">${state.trendMetric==='price'?wan(v):Math.round(v)}</text>`;
   }
-  out += `<line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22314d"/>`;
-  for(const s of series){
-    if(!s.points.length) continue;
+  out += `<line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#283a57"/>`;
+  const d0=fmtDate(tMin), d1=fmtDate(tMin+(tMax-tMin)/2), d2=fmtDate(tMax);
+  out += `<text x="${padL}" y="${H-8}" fill="#9db0cc" font-size="12">${d0}</text>`;
+  if(d1!==d0 && d1!==d2)out += `<text x="${(padL+W-padR)/2}" y="${H-8}" fill="#9db0cc" font-size="12" text-anchor="middle">${d1}</text>`;
+  if(d2!==d0)out += `<text x="${W-padR}" y="${H-8}" fill="#9db0cc" font-size="12" text-anchor="end">${d2}</text>`;
+  const dashes=['','7 5','2 4','10 4 2 4','4 3'];
+  series.forEach((s,i)=>{
+    if(!s.points.length) return;
     const pts = s.points.map(p=>`${xs(p)},${ys(p.value)}`).join(' ');
-    out += `<polyline fill="none" stroke="${state.colors[s.slug]}" stroke-width="2" points="${pts}"/>`;
+    out += `<polyline fill="none" stroke="${state.colors[s.slug]}" stroke-width="2" stroke-dasharray="${dashes[i%dashes.length]}" points="${pts}"/>`;
     for(const p of s.points){
       out += `<circle cx="${xs(p)}" cy="${ys(p.value)}" r="3" fill="${state.colors[s.slug]}"/>`;
     }
-  }
+  });
   svg.innerHTML = out;
-  legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${esc(s.slug)} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
+  legend.innerHTML = series.map(s=>`<span><i class="dot" style="background:${state.colors[s.slug]}"></i>${esc(nameOf(s.slug))} <span class="muted">(${s.points.length} 点)</span></span>`).join('');
 }
 
 async function renderAlerts(){
@@ -388,28 +511,30 @@ async function renderAlerts(){
   const lv = document.getElementById('a-level').value; if(lv) params.set('severity', lv);
   const a = await j('/api/alerts?limit=50&' + params);
   document.getElementById('alertCount').textContent = `未读 ${state.alertNew} · 当前 ${a.list.length}`;
+  const typeLabel = t => ({price:'价格',range:'续航'}[t]||t);
   const el = document.getElementById('alerts');
-  el.innerHTML = a.list.length ? a.list.map(x=>`
-    <div class="alert"><span class="tag ${x.severity==='high'?'high':'medium'}">${x.severity==='high'?'高':'中'}</span>
-    <div class="body"><div>${esc(x.message)}</div>
-      <div class="muted">${x.created_at?.replace('T',' ')} · ${x.type} · <span class="tag ${x.status}">${x.status==='new'?'未读':x.status==='read'?'已读':'已忽略'}</span></div>
-      <div style="margin-top:6px">
-        ${x.status!=='read'?`<button class="small" data-ack="${x.id}">标记已读</button>`:''}
-        ${x.status!=='ignored'?`<button class="small ghost" data-ignore="${x.id}">忽略</button>`:''}
+  el.innerHTML = a.list.length ? `<ul class="alert-list">`+a.list.map(x=>`
+    <li class="alert"><span class="tag ${x.severity==='high'?'high':'medium'}">${x.severity==='high'?'高':'中'}</span>
+    <div class="body"><p>${esc(x.message)}</p>
+      <div class="muted">${fmtTime(x.created_at)} · ${esc(typeLabel(x.type))} · <span class="tag ${x.status}">${x.status==='new'?'未读':x.status==='read'?'已读':'已忽略'}</span></div>
+      <div style="margin-top:8px">
+        ${x.status!=='read'?`<button type="button" class="small" data-ack="${x.id}">标记已读</button>`:''}
+        ${x.status!=='ignored'?`<button type="button" class="small ghost" data-ignore="${x.id}">忽略</button>`:''}
       </div>
-    </div></div>`).join('') : '<div class="empty">暂无预警 · 调整筛选或点击「扫描预警」</div>';
-  el.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ack,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); await renderMorning(); await renderAlerts(); await renderFeed();});
-  el.querySelectorAll('[data-ignore]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ignore,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'ignored'})}); await renderMorning(); await renderAlerts(); await renderFeed();});
+    </div></li>`).join('')+`</ul>` : '<p class="empty" role="status">暂无预警。调整筛选或点击「扫描预警」。</p>';
+  el.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ack,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); await renderMorning(); await renderAlerts(); await renderFeed(); notice('已标记为已读');});
+  el.querySelectorAll('[data-ignore]').forEach(b=>b.onclick=async()=>{await j('/api/alerts/'+b.dataset.ignore,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'ignored'})}); await renderMorning(); await renderAlerts(); await renderFeed(); notice('已忽略该条预警');});
   renderKpis();
 }
 
 async function renderReport(){
   const r = await j('/api/reports/daily');
   document.getElementById('report').textContent = r.summary;
+  document.getElementById('report').setAttribute('aria-busy','false');
   const h = await j('/api/reports/history');
   document.getElementById('reportHistory').innerHTML = h.list.length
-    ? h.list.map(x=>`<div class="hist"><b>${x.report_date}</b> · <span class="muted">${x.created_at||''}</span><br/>${esc(x.summary)}</div>`).join('')
-    : '<div class="empty">暂无历史简报</div>';
+    ? h.list.map(x=>`<div class="hist"><b>${x.report_date}</b> · <span class="muted">${fmtTime(x.created_at)}</span><br/>${esc(x.summary)}</div>`).join('')
+    : '<p class="empty">暂无历史简报</p>';
 }
 
 async function openDrawer(slug){
@@ -417,9 +542,9 @@ async function openDrawer(slug){
   const h = await j('/api/vehicles/'+encodeURIComponent(slug)+'/history');
   const d = document.getElementById('drawer');
   d.innerHTML = `
-    <button class="small ghost" onclick="closeLayer('drawer')">关闭</button>
+    <button type="button" class="small ghost" onclick="closeLayer('drawer')">关闭</button>
     <h3 style="margin-top:12px">${esc(v.brand)} ${esc(v.name)}</h3>
-    <div class="muted">${v.energy_type==='EREV'?'增程':'纯电'} · 更新于 ${(v.updated_at||'').replace('T',' ')}</div>
+    <div class="muted">${v.energy_type==='EREV'?'增程':'纯电'} · 更新于 ${fmtTime(v.updated_at)}</div>
     <div class="kv">
       <span class="k">指导价</span><span>${wan(v.price_cny)} 万元</span>
       <span class="k">CLTC 续航</span><span>${v.range_km} km${v.range_ext_km?' / 综合 '+v.range_ext_km+' km':''}</span>
@@ -429,9 +554,9 @@ async function openDrawer(slug){
       <span class="k">亮点</span><span>${esc(v.highlights||'—')}</span>
       <span class="k">来源</span><span>${sourceLink(v.source_url)}</span>
     </div>
-    <h4 style="margin:18px 0 8px">采集历史（可追溯）</h4>
-    ${h.list.map(x=>`<div class="hist">${esc(x.captured_at)} 采集 · ${esc(x.effective_at)} 生效 · ${wan(x.price_cny)} 万 · ${x.range_km} km <span class="tag read">${x.fixture?'演示样例':x.origin==='page_price'?'网页提取价格 · 续航沿用':x.origin==='official'?'官网字段采集':x.origin==='manual'?'手工录入':'录入记录 · 待复核'}</span><br/><span class="muted">${sourceLink(x.source_url)}</span>${Object.entries(x.evidence||{}).map(([k,f])=>`<div>${k==='price_cny'?'指导价':'纯电续航'} · ${f.status==='parsed'?'已解析':'沿用'} · ${esc(f.value)} ${esc(f.version)} ${esc(f.parser)} ${esc(f.captured_at)} ${f.source_url?sourceLink(f.source_url):''}</div>`).join('')}</div>`).join('') || '<div class="empty">暂无历史</div>'}
-    <div style="display:flex;gap:10px;margin-top:16px"><button id="drawer-edit">编辑车型</button><button class="ghost" id="drawer-archive">下架</button></div>`;
+    <h4>采集历史（可追溯）</h4>
+    ${h.list.map(x=>`<div class="hist">${fmtTime(x.captured_at)} 采集 · ${fmtTime(x.effective_at)} 生效 · ${wan(x.price_cny)} 万 · ${x.range_km} km <span class="tag read">${x.fixture?'演示样例':x.origin==='page_price'?'网页提取价格 · 续航沿用':x.origin==='official'?'官网字段采集':x.origin==='manual'?'手工录入':'录入记录 · 待复核'}</span><br/><span class="muted">${sourceLink(x.source_url)}</span>${Object.keys(x.evidence||{}).length?`<details class="sub-details"><summary class="muted">字段证据</summary>${Object.entries(x.evidence||{}).map(([k,f])=>`<div>${k==='price_cny'?'指导价':'纯电续航'} · ${f.status==='parsed'?'已解析':'沿用'} · ${esc(f.value)} ${esc(f.version)} ${esc(f.parser)} ${fmtTime(f.captured_at)} ${f.source_url?sourceLink(f.source_url):''}</div>`).join('')}</details>`:''}</div>`).join('') || '<p class="empty">暂无历史</p>'}
+    <div style="display:flex;gap:10px;margin-top:16px"><button type="button" id="drawer-edit">编辑车型</button><button type="button" class="ghost" id="drawer-archive">下架</button></div>`;
   d.querySelector('#drawer-edit').onclick = ()=> openForm(v);
   d.querySelector('#drawer-archive').onclick = async ()=>{
     if(!confirm('确认下架该车型？')) return;
@@ -462,7 +587,7 @@ function openForm(v){
       <label>来源URL<input id="m-src" value="${esc(v?.source_url||'')}"/></label>
       <label class="full">亮点配置<textarea id="m-hl" rows="2">${esc(v?.highlights||'')}</textarea></label>
     </div>
-    <div class="foot"><button class="ghost" id="m-cancel">取消</button><button class="primary" id="m-save">保存</button></div>`;
+    <div class="foot"><button type="button" class="ghost" id="m-cancel">取消</button><button type="button" class="primary" id="m-save">保存</button></div>`;
   openLayer('modal',$('m-brand'));
   document.getElementById('m-cancel').onclick = ()=> closeLayer('modal');
   document.getElementById('m-save').onclick = async ()=>{
@@ -501,7 +626,7 @@ function openRules(){
         <label>高优阈值(%)<input id="r-h" type="number" step="0.1" value="${r.high_severity_pct}"/></label>
         <label class="full">续航变化告警<select id="r-r"><option value="1" ${r.range_change_alert?'selected':''}>开启</option><option value="0" ${!r.range_change_alert?'selected':''}>关闭</option></select></label>
       </div>
-      <div class="foot"><button class="ghost" id="r-cancel">取消</button><button class="primary" id="r-save">保存</button></div>`;
+      <div class="foot"><button type="button" class="ghost" id="r-cancel">取消</button><button type="button" class="primary" id="r-save">保存</button></div>`;
     openLayer('modal',$('r-p'));
     document.getElementById('r-cancel').onclick = ()=> closeLayer('modal');
     document.getElementById('r-save').onclick = async ()=>{
